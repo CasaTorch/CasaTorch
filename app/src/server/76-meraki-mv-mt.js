@@ -8,6 +8,7 @@
  * feed the usual alerts (water, low battery, freezing or very hot).
  * ====================================================================== */
 const merakiSrc = () => netSources().find((s) => s.kind === 'meraki');
+const MERAKI_NO_FULL = new Set();   // cameras that refused a full-resolution picture (asked the usual way since)
 /* Both go through the polite Meraki client (74m-meraki-api.js): the organization's rate, 429s waited out, answers cached. */
 const merakiLane = (s) => { const org = netState[s.id]?.summary?.orgId; return org ? `org:${org}` : `key:${s.id}`; };
 const merakiDevs = (type) => { const s = merakiSrc(); return (s && netState[s.id]?.devices || []).filter((d) => d.type === type && d.serial); };
@@ -42,11 +43,19 @@ integration({
     known: (serial) => merakiDevs('camera').some((c) => c.serial === serial),
     async snapshot(serial) {
       const s = merakiSrc(); if (!s) throw new Error('Meraki is not connected');
-      const g = await mkPost(s, secretOf(s.secret), `/devices/${encodeURIComponent(serial)}/camera/generateSnapshot`, {}, merakiLane(s));
+      /* Full resolution: without fullframe Meraki sends a reduced picture, which a Retina tablet stretched to about
+         twice its size - soft and blocky. A model that refuses fullframe is asked the old way, and remembered, so it
+         costs one extra request once. */
+      const path = `/devices/${encodeURIComponent(serial)}/camera/generateSnapshot`;
+      let g = null;
+      if (!MERAKI_NO_FULL.has(serial)) { try { g = await mkPost(s, secretOf(s.secret), path, { fullframe: true }, merakiLane(s)); } catch (e) { if (!/answered 400\b/.test(e.message)) throw e; MERAKI_NO_FULL.add(serial); } }
+      if (!g) g = await mkPost(s, secretOf(s.secret), path, {}, merakiLane(s));
       if (!g?.url) throw new Error('Meraki did not return a picture');
+      let at; try { at = new URL(g.url); } catch { throw new Error('Meraki did not return a picture'); }
+      if (at.protocol !== 'https:' || blockedUrl(at.href)) throw new Error('Meraki returned an address CasaTorch will not fetch');   // only an https picture address (Meraki's cloud), never a metadata service
       for (let i = 0; i < 10; i++) {   // the picture takes a few seconds to appear at its address
         await new Promise((ok) => setTimeout(ok, i ? 1000 : 1500));
-        const r = await fetch(g.url, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+        const r = await fetch(at.href, { signal: AbortSignal.timeout(8000) }).catch(() => null);
         const type = r?.headers.get('content-type') || '';
         if (r?.ok && type.startsWith('image/')) return { buf: Buffer.from(await r.arrayBuffer()), type };
       }
