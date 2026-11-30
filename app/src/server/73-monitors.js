@@ -76,7 +76,7 @@ function monitorAlerts() {
   const out = [];
   for (const m of monitorsCfg()) {
     const st = mon.state[m.id]; if (!st) continue;
-    if (st.fails >= 2) out.push({ id: `server:${m.id}`, severity: 'warning', title: `${m.name} is not responding`, source: 'monitor' });
+    if (st.fails >= 2) out.push({ id: `server:${m.id}`, severity: 'warning', title: `${m.name} is not responding`, name: m.name, source: 'monitor' });
     if (st.cert?.days != null && st.cert.days <= 14) out.push({ id: `cert:${m.id}`, severity: st.cert.days <= 3 ? 'warning' : 'notice', title: st.cert.days < 0 ? `${m.name}: its certificate has expired` : `${m.name}: its certificate expires in ${st.cert.days} day${st.cert.days === 1 ? '' : 's'}`, source: 'monitor' });
   }
   return out;

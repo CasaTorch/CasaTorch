@@ -159,7 +159,7 @@ function networkAlerts() {
     const st = netState[s.id]; if (!st) continue;
     if (st.fails >= 3) out.push({ id: `netsrc:${s.id}`, severity: 'warning', title: `CasaTorch can't reach ${s.name}`, source: 'network' });
     if (st.ok && st.summary?.protection === false) out.push({ id: `dnsoff:${s.id}`, severity: 'notice', title: `${s.name}: ad and tracker blocking is off`, source: 'network' });
-    if (st.ok) for (const d of (st.devices || []).filter((x) => !x.online && x.state !== 'dormant').slice(0, 10)) out.push({ id: `netdev:${s.id}:${d.name}`, severity: 'warning', title: `${d.name} (${NET_KINDS[s.kind]}) is offline`, source: 'network' });
+    if (st.ok) for (const d of (st.devices || []).filter((x) => !x.online && x.state !== 'dormant').slice(0, 10)) out.push({ id: `netdev:${s.id}:${d.name}`, severity: 'warning', title: `${d.name} (${NET_KINDS[s.kind]}) is offline`, name: d.name, source: 'network' });
   }
   return [...out, ...netModelAlerts()];
 }

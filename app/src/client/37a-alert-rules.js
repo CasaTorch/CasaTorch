@@ -202,6 +202,10 @@ async function alertRulesCards() {
       el('div', { class: 'ar-field col' }, el('div', {}, T('My quiet hours')), mineQ),
       el('div', { class: 'ar-field' }, el('div', { class: 'grow' }, el('div', {}, T('Critical alerts break through quiet hours')), el('div', { class: 'tiny muted' }, T('Like the internet going down. Water, smoke and freezing always break through.'))), brk),
       d.admin ? el('div', { class: 'ar-field col' }, el('div', {}, T('Household quiet hours')), qEditor(d.house.quietHours, (v) => arSaveScoped('house', { quietHours: v }), false)) : null,
+      d.admin ? el('div', { class: 'ar-field' }, el('div', { class: 'grow' }, el('div', {}, T('Summary when quiet hours end')), el('div', { class: 'tiny muted' }, T('What quiet hours held back arrives as one alert. Water, smoke and freezing never wait.'))),
+        arSwitch(d.house.quietSummary !== false, (e) => arSaveScoped('house', { quietSummary: e.target.checked }), { label: T('Summary when quiet hours end') })) : null,
+      d.admin ? el('div', { class: 'ar-field' }, el('div', { class: 'grow' }, el('div', {}, T('Group alerts that happen together')), el('div', { class: 'tiny muted' }, T('Several cameras or devices going offline at once send one alert, not one each.'))),
+        arSwitch(d.house.group !== false, (e) => arSaveScoped('house', { group: e.target.checked }), { label: T('Group alerts that happen together') })) : null,
       d.admin ? el('div', { class: 'ar-field' }, el('div', { class: 'grow' }, el('div', {}, T('Daily summary at')), el('div', { class: 'tiny muted' }, T('For kinds set to "Daily summary instead of right away".'))),
         el('input', { type: 'time', value: d.house.digestTime, style: 'max-width:130px', onchange: (e) => arSaveScoped('house', { digestTime: e.target.value }) })) : null);
   };

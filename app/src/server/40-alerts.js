@@ -15,6 +15,9 @@ const saveAlerts = () => { try { const j = JSON.stringify(alerts); if (j === ale
 function alertRaise(a0) {
   if (!alertTypeAllows(a0)) return;   // turned off in Settings › Alerts: not kept, not pushed (40a-alert-types.js)
   const a = alertTypeLevel(a0);
+  /* The same alert from another source a moment ago (40g-alert-groups.js): kept once, with both sources noted. */
+  const dup = alertDupOf(alerts.events, a, Date.now());
+  if (dup) { dup.also = [...new Set([...(dup.also || []), a.source].filter(Boolean))].slice(0, 5); saveAlerts(); return; }
   alerts.events.unshift({ at: nowIso(), ...a });
   alerts.events = alerts.events.slice(0, 300);
   saveAlerts();
@@ -45,7 +48,7 @@ async function alertConditions() {
     if (d.area) alertDevNote(d.id, { room: d.area, name: d.name });
     if (d.water && cfg('leak').on) add(`leak:${d.id}`, { severity: 'critical', title: `Water detected: ${d.name}`, source: d.provider });
     if (d.smoke && cfg('smoke').on) add(`smoke:${d.id}`, { severity: 'critical', title: `Smoke alarm: ${d.name}`, source: d.provider });
-    if (d.battery != null && d.battery <= cfg('battery').pct && cfg('battery').on && !/phone|ipad|tablet|laptop|macbook|watch|car\b|_car_|vehicle|tesla|\bev\b|ups/i.test(`${d.id} ${d.name}`)) add(`battery:${d.id}`, { severity: 'notice', title: `Low battery (${d.battery}%): ${d.name}`, source: d.provider });
+    if (d.battery != null && d.battery <= cfg('battery').pct && cfg('battery').on && !/phone|ipad|tablet|laptop|macbook|watch|car\b|_car_|vehicle|tesla|\bev\b|ups/i.test(`${d.id} ${d.name}`)) add(`battery:${d.id}`, { severity: 'notice', title: `Low battery (${d.battery}%): ${d.name}`, name: d.name, source: d.provider });
     // "Not responding": every device CasaTorch reaches itself, but from Home Assistant only the ones that
     // matter (cameras, locks, thermostats, leak and smoke sensors) - a big Home Assistant always has some
     // unplugged gadget, and that must not bury the real alerts. Cameras are their own type (Security).
@@ -55,8 +58,8 @@ async function alertConditions() {
     if (cfg('temp').on && d.tempC != null && !isFridge(d) && (d.tempC < cfg('temp').low || d.tempC > cfg('temp').high)) add(`temp:${d.id}`, { severity: 'warning', title: `${d.name} is ${d.tempC < cfg('temp').low ? 'near freezing' : 'very hot'}`, source: d.provider });
     for (const f of alertDeviceFinds(d, cfg)) add(f.id, f);   // a door left open, a fridge too warm
   }
-  if (cfg('offline').on) for (const d of offline.slice(0, 10)) add(`offline:${d.id}`, { severity: 'warning', title: `${d.name} is not responding`, source: d.provider });
-  if (cfg('camoff').on) for (const d of camsOff.slice(0, 10)) add(`camoff:${d.id}`, { severity: 'warning', title: `${d.name} is not responding`, source: d.provider });
+  if (cfg('offline').on) for (const d of offline.slice(0, 10)) add(`offline:${d.id}`, { severity: 'warning', title: `${d.name} is not responding`, name: d.name, source: d.provider });
+  if (cfg('camoff').on) for (const d of camsOff.slice(0, 10)) add(`camoff:${d.id}`, { severity: 'warning', title: `${d.name} is not responding`, name: d.name, source: d.provider });
   const disk = alertDiskNow(); if (disk) add(disk.id, disk);
   if (typeof monitorAlerts === 'function') for (const m of monitorAlerts()) add(m.id, m);   // the server monitor (Pro)
   if (typeof networkAlerts === 'function') for (const m of networkAlerts()) add(m.id, m);   // network monitoring (Pro)
@@ -101,9 +104,10 @@ async function alertConditions() {
     flap[id] = { ...r.st, title: o.title, source: o.source, since: o.since };
     if (r.action === 'clear') alertRaise({ id: `cleared:${id}`, severity: 'ok', title: `Cleared: ${o.title}`, source: o.source });
   }
+  const ready = [];
   for (const id of Object.keys(found)) if (!alerts.open[id]) {
     const was = flap[id], r = flapStep(was, 'raise', nowMs, isSafetyAlert(id)); flap[id] = r.st;
-    if (r.action === 'push') { alertRaise({ ...found[id], id: `${id}:${now}` }); found[id].pushes = 1; found[id].lastPush = now; continue; }
+    if (r.action === 'push') { ready.push({ ...found[id], cond: true }); found[id].pushes = 1; found[id].lastPush = now; continue; }
     found[id] = { ...found[id], since: was?.since || found[id].since, flapping: r.st.n, pushes: 1, lastPush: now };
     if (r.action === 'note') { alerts.events.unshift({ at: now, ...found[id], id: `${id}:${now}`, title: `${found[id].title} (on and off)`, flapping: true }); alerts.events = alerts.events.slice(0, 300); }
   }
@@ -113,6 +117,12 @@ async function alertConditions() {
     if (r.action === 'clear' && st?.title) alertRaise({ id: `cleared:${id}`, severity: 'ok', title: `Cleared: ${st.title}`, source: st.source });
   }
   for (const id of Object.keys(flap)) if (!flap[id] || !Object.keys(flap[id]).some((k) => k === 'lastClear' || k === 'n')) delete flap[id];
+  /* New alerts go out now - except devices, cameras, batteries, network gear and servers, which wait up to 2 minutes
+     for others of their kind, so several at once are one push ("3 cameras are not responding"). They are on the
+     Alerts tab straight away either way. Safety alerts and the internet never wait (40g-alert-groups.js). */
+  const g = alertGatherStep(alerts.gather, ready, new Set(Object.keys(found)), nowMs, { on: alertGroupOn() });
+  alerts.gather = g.gather;
+  for (const a of g.raise) alertRaise(a);
   /* Smart alerts: a critical alert nobody has acknowledged goes out again every 10 minutes (or as Settings › Alerts
      says), up to 6 times (water and smoke on every edition, everything else with Pro). Each phone's own rules
      (quiet hours, "no repeats for me", mutes) still apply to every reminder. */

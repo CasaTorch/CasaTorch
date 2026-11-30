@@ -70,7 +70,7 @@ function alertKindOf(a) {
 function alertDeviceOf(a) {
   if (a?.device) return String(a.device);
   const id = String(a?.id || '').replace(/^cleared:/, '').replace(/:repeat$/, '').replace(/:\d{4}-\d\d-\d\dT[\d:.]+Z$/, '');
-  let m = /^(leak|smoke|battery|offline|camoff|dooropen|fridge|temp|rainopen):(.+)$/.exec(id); if (m && m[2] !== 'more') return m[2];
+  let m = /^(leak|smoke|battery|offline|camoff|dooropen|fridge|temp|rainopen):(.+)$/.exec(id); if (m && m[2] !== 'more' && m[2] !== 'group') return m[2];
   m = /^ring:([^:]+):(doorbell|motion):/.exec(String(a?.id || '')); if (m) return `ring:${m[1]}`;
   return null;
 }
@@ -196,6 +196,7 @@ function flapStep(st, ev, now, safety = false, win = FLAP_WINDOW_MS) {
 function alertRulesHouse() {
   const c = config.alerts || {}, r = c.rules || {};
   return { kinds: r.kinds || {}, rooms: r.rooms || {}, devices: r.devices || {}, quietHours: c.quietHours || '22-7', quietBreak: r.quietBreak !== false, digestTime: r.digestTime || '08:00', repeatMax: r.repeatMax || 6,
+    group: r.group !== false, quietSummary: r.quietSummary !== false,
     legacy: { awayOnly: !!c.awayOnly, repeat: c.repeat !== false } };
 }
 const alertUserKey = (req) => req?.user?.id || 'local';
@@ -266,7 +267,13 @@ async function alertSendReminder(item, { kind = 'reminders', msg, isTest = false
   const a = { id: kind === 'household' ? String(item.id) : `nudge:${item.id}`, alertKind: kind === 'household' ? 'household' : 'reminders', severity: 'event', pushAsked: true, title: item.title };
   if (!isTest && !alertTypeAllows(a)) return 0;   // turned off in Settings › Alerts (40a-alert-types.js)
   const m = await alertMoment(), dec = new Map(), go = [];
-  for (const t of alertTargets()) { const d = alertDecide(a, { ...m, user: t.user ? alertRulesUser(t.user) : {}, target: t, isTest }); dec.set(t, d); if (d.push) go.push(t); else if (d.digest) digestAdd(t.id, a); }
+  let held = false;
+  for (const t of alertTargets()) {
+    const d = alertDecide(a, { ...m, user: t.user ? alertRulesUser(t.user) : {}, target: t, isTest }); dec.set(t, d);
+    if (d.push) go.push(t); else if (d.digest) digestAdd(t.id, a);
+    else if (!isTest && d.why.includes('quiet-hours') && alertQuietSummaryOn()) { quietHold((alerts.quietQ ||= {}), t.id, a); held = true; }
+  }
+  if (held) saveAlerts();
   if (!go.length) return 0;
   return alertSendTo(go, msg, (t) => dec.get(t));
 }
@@ -313,7 +320,7 @@ app.get('/api/alerts/rules', async (req, res) => {
   }));
   res.json({ kinds: ruleKindsView(), tiers: ALERT_TIERS, sounds: ALERT_SOUNDS, repeats: ALERT_REPEATS, muteHours: ALERT_MUTE_HOURS, admin, pro: !!proStatus().pro, demo: isDemo() || undefined,
     presence: (await someoneHome().catch(() => ({ n: 0 }))).n || 0,
-    house: { kinds: house.kinds, rooms: house.rooms, devices: house.devices, quietHours: house.quietHours, quietBreak: house.quietBreak, digestTime: house.digestTime, legacy: house.legacy },
+    house: { kinds: house.kinds, rooms: house.rooms, devices: house.devices, quietHours: house.quietHours, quietBreak: house.quietBreak, digestTime: house.digestTime, group: house.group, quietSummary: house.quietSummary, legacy: house.legacy },
     mine: { kinds: mine.kinds, devices: mine.devices, quietHours: mine.quietHours, quietBreak: mine.quietBreak }, effective, targets, devices, people, mutes });
 });
 const ruleErr = (res, e) => res.status(400).json({ error: e.message, ...(e.needsConfirm ? { needsConfirm: true } : {}) });
@@ -328,6 +335,8 @@ app.put('/api/alerts/rules/house', requireRole('admin'), express.json({ limit: '
       if (b.room != null) applyRule((r.rooms ||= {}), String(b.room).slice(0, 80), cleanRule(b.rule, { pro: !!proStatus().pro }));
       if (b.quietHours != null) { if (!quietOk(b.quietHours)) throw new Error('Pick when quiet hours start and end.'); next.quietHours = b.quietHours; }
       if (typeof b.quietBreak === 'boolean') r.quietBreak = b.quietBreak;
+      if (typeof b.group === 'boolean') r.group = b.group;   // several of a kind at once: one push (40g-alert-groups.js)
+      if (typeof b.quietSummary === 'boolean') r.quietSummary = b.quietSummary;   // what quiet hours held back: one summary after
       if (b.digestTime != null) { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.digestTime)) throw new Error('Pick a time.'); r.digestTime = b.digestTime; }
       if (b.reset === true) { next.rules = {}; }
     });

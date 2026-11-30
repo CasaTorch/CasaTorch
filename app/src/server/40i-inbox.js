@@ -33,8 +33,9 @@ function inboxLink(a, kind, device) {
   if (device && /^[\w.:@-]{1,160}$/.test(device)) return `#alerts?dev=${encodeURIComponent(device)}`;
   return { security: '#security', network: '#network', household: '#household', reminders: '#reminders', system: '#settings/health', weather: '#alerts' }[kind] || '#alerts';
 }
-/** This person's inbox: the alerts they see in the app, newest first, each with read or not. Pure (ctx carries everything). */
-function inboxView(events, st, { decide, panel = false, limit = INBOX_SHOW } = {}) {
+/** This person's inbox: the alerts they see in the app, newest first, each with read or not. A problem that has cleared by
+    itself (open: the ids open now) counts as read - nobody needs to tap it away. Pure (ctx carries everything). */
+function inboxView(events, st, { decide, panel = false, limit = INBOX_SHOW, open = null } = {}) {
   const read = new Set(st.read || []), cleared = new Set(st.cleared || []), readAt = Date.parse(st.readAt || '') || 0, clearedAt = Date.parse(st.clearedAt || '') || 0;
   const items = [];
   for (const a of events) {
@@ -42,7 +43,8 @@ function inboxView(events, st, { decide, panel = false, limit = INBOX_SHOW } = {
     const d = decide(a);
     if (!d.app || (panel && d.panel === 'off')) continue;
     items.push({ id: String(a.id), at: a.at, title: a.title, ...(a.msg ? { msg: a.msg, vars: a.vars || null } : {}), severity: a.severity || 'info', kind: d.kind, safety: !!d.safety,
-      link: inboxLink(a, d.kind, d.device), read: read.has(a.id) || (Date.parse(a.at) || 0) <= readAt, image: typeof a.image === 'string' && a.image.startsWith('/api/') ? a.image : null });
+      link: inboxLink(a, d.kind, d.device), ...(open && alertResolved(a, open) ? { resolved: true } : {}),
+      read: read.has(a.id) || (Date.parse(a.at) || 0) <= readAt || !!(open && alertResolved(a, open)), image: typeof a.image === 'string' && a.image.startsWith('/api/') ? a.image : null });
     if (items.length >= limit) break;
   }
   return { items, unread: items.filter((x) => !x.read).length };
@@ -50,7 +52,7 @@ function inboxView(events, st, { decide, panel = false, limit = INBOX_SHOW } = {
 function inboxFor(req) {
   const rules = alertRulesHouse(), user = alertRulesUser(alertUserKey(req)), pro = !!proStatus().pro;
   const events = (isDemo() ? inboxDemo() : alerts.events).filter((a) => alertForReq(a, req) && alertTypeAllows(a));   // a type turned off leaves the inbox too
-  return inboxView(events, inboxUser(alertUserKey(req)), { panel: !!req.user?.panel, decide: (a) => alertDecide(a, { rules, user, pro, target: null, device: alertDevCtx(a) }) });
+  return inboxView(events, inboxUser(alertUserKey(req)), { panel: !!req.user?.panel, open: new Set(isDemo() ? [] : Object.keys(alerts.open || {})), decide: (a) => alertDecide(a, { rules, user, pro, target: null, device: alertDevCtx(a) }) });
 }
 /* Only the ids this person still has matter: the rest go (alerts.events keeps 300). */
 function inboxTrim(st) {

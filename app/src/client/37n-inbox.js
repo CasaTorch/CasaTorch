@@ -19,7 +19,7 @@ async function inboxRefresh() {
 function inboxRow(x, act) {
   const go = el('button', { type: 'button', class: 'inbox-go', onclick: () => act('open', x) },
     el('span', { class: `inbox-ic sev-${x.severity}`, 'aria-hidden': 'true' }, icon(INBOX_IC[x.kind] || 'bell', 18)),
-    el('span', { class: 'inbox-txt' }, el('b', {}, TM(x.title, x.msg, x.vars)), el('span', { class: 'tiny muted' }, `${ago(x.at)}${x.read ? '' : ` · ${T('Unread')}`}`)));
+    el('span', { class: 'inbox-txt' }, el('b', {}, TM(x.title, x.msg, x.vars)), el('span', { class: 'tiny muted' }, `${ago(x.at)}${x.resolved ? ` · ${T('Cleared')}` : x.read ? '' : ` · ${T('Unread')}`}`)));
   return el('li', { class: `inbox-item${x.read ? '' : ' unread'}` }, go,
     x.read ? null : el('button', { type: 'button', class: 'inbox-x', title: T('Mark read'), 'aria-label': `${T('Mark read')}: ${TM(x.title, x.msg, x.vars)}`, onclick: () => act('read', x) }, icon('check', 16)),
     el('button', { type: 'button', class: 'inbox-x', title: T('Clear'), 'aria-label': `${T('Clear')}: ${TM(x.title, x.msg, x.vars)}`, onclick: () => act('clear', x) }, icon('x', 16)));
