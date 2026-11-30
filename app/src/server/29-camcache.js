@@ -48,7 +48,7 @@ function snapRefresh(e) {
 /** Answer a picture request from the cache; fetch only if we have nothing yet (or it is very old). */
 async function sendSnap(req, res, key, fetcher, kind) {
   const e = snapEntry(key, fetcher, kind);
-  e.wanted = Date.now();
+  e.wanted = snapAskedAt = Date.now();
   if (!e.buf || Date.now() - e.at > 5 * 60_000) await snapRefresh(e);
   else if (Date.now() - e.at > e.every) {
     // older than its beat: a fast (local) camera gets a moment to send the new one, so you see now, not two seconds ago
@@ -64,19 +64,40 @@ async function sendSnap(req, res, key, fetcher, kind) {
 }
 /** Something happened at this camera (doorbell, motion): get a new picture now. */
 const snapNow = (key) => { for (const [k, e] of SNAP) if (k === key || k.startsWith(`${key}@`)) snapRefresh(e); };   // every size kept of that camera
-/* The background refresher: watched cameras on their own beat, the rest once a minute. */
+/* With no screen open at all (no live stream to any page, no picture asked for in 10 minutes), the cameras nobody
+   watches are asked every 4 minutes instead of every minute: a camera's picture is still never more than 5 minutes
+   old (the age sendSnap fetches a new one at), but a quiet house doesn't wake every camera 60 times an hour. */
+const SNAP_QUIET_IDLE = 4 * 60_000, SNAP_QUIET_AFTER = 10 * 60_000;
+let snapAskedAt = Date.now();
+const snapQuiet = (now = Date.now(), screens = typeof LIVE === 'object' ? LIVE.clients.size : 0) => screens === 0 && now - snapAskedAt > SNAP_QUIET_AFTER;
+/* Pictures kept in memory: at most SNAP_BYTES in all. Over that, the pictures nobody asked for longest go first (they
+   are fetched again the next time someone looks). Pure apart from the Map it trims; returns how many it dropped. */
+const SNAP_BYTES = 64 * 1024 * 1024;
+function snapTrim(map = SNAP, budget = SNAP_BYTES) {
+  let total = 0; for (const e of map.values()) total += e.buf?.length || 0;
+  if (total <= budget) return 0;
+  const old = [...map.entries()].filter(([, e]) => e.buf && !e.inflight).sort((a, b) => (a[1].wanted || 0) - (b[1].wanted || 0));
+  let n = 0; for (const [k, e] of old) { if (total <= budget) break; total -= e.buf.length; map.delete(k); n++; }
+  return n;
+}
+/* The background refresher: watched cameras on their own beat, the rest once a minute (every 4 with no screen open). */
+let snapTrimAt = 0;
 setInterval(() => {
-  const now = Date.now();
+  const now = Date.now(), quiet = snapQuiet(now);
+  if (now - snapTrimAt > 30_000) { snapTrimAt = now; snapTrim(); }
   for (const [key, e] of SNAP) {
     // A camera removed from the settings, or one nobody has looked at for a day that keeps failing: stop fetching it.
     if ((key.startsWith('camera:') && !(config.cameras || []).some((c) => `camera:${c.id}` === key.replace(/@\d+$/, '')))
       || (e.err && now - Math.max(e.wanted, e.at) > 86400_000 && now - (e.at || 0) > 3600_000)) { if (!e.inflight) SNAP.delete(key); continue; }
     const watched = now - e.wanted < SNAP_WATCH;
     // timed start-to-start, so a slow camera (or Ring's servers) still gets a new picture on its beat
-    const due = now - (e.started || 0) >= (watched ? e.every : e.idle || SNAP_IDLE) && !(e.err && now - (e.errAt || 0) < 10_000);
+    const idle = Math.max(e.idle || SNAP_IDLE, quiet ? SNAP_QUIET_IDLE : 0);
+    const due = now - (e.started || 0) >= (watched ? e.every : idle) && !(e.err && now - (e.errAt || 0) < 10_000);
     if (due) snapRefresh(e);
   }
 }, 500).unref?.();
+
+if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchSnap = { snapTrim, snapQuiet, SNAP_QUIET_IDLE, SNAP_QUIET_AFTER };
 
 /* Live video as MJPEG, passed straight through to a plain <img> (Frigate, Home Assistant, any integration
    that offers it). At most 3 viewers per camera, and the upstream connection closes the moment the viewer
