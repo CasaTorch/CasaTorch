@@ -241,6 +241,8 @@ function houseHM(d = new Date()) {
 }
 /* Where each device is (its room), from the last look at the devices (40-alerts.js keeps it fresh). */
 const alertDevInfo = new Map();
+/* Kept for the devices seen lately only: a home that renames or replaces devices for years doesn't grow it forever. */
+const alertDevNote = (id, info) => { alertDevInfo.delete(id); alertDevInfo.set(id, info); if (alertDevInfo.size > 2000) alertDevInfo.delete(alertDevInfo.keys().next().value); };
 const alertDevCtx = (a) => { const id = alertDeviceOf(a); return id ? { id, room: alertDevInfo.get(id)?.room || null } : null; };
 /** Everything alertDecide needs that doesn't depend on the phone. */
 async function alertMoment() {
@@ -296,7 +298,7 @@ app.get('/api/alerts/rules', async (req, res) => {
   const targets = alertTargets().filter((t) => t.user === uid || (admin && t.type === 'ha')).map((t) => ({ id: t.id, name: t.name, type: t.type, level: t.level }));
   let devices = [];
   try { devices = ((await houseDevices()).devices || []).filter((d) => d.water != null || d.smoke != null || d.battery != null || ['camera', 'lock', 'climate', 'sensor', 'cover'].includes(d.kind)).slice(0, 400).map((d) => ({ id: d.id, name: d.name, room: d.area || null, kind: d.kind, icon: d.water != null ? 'drop' : d.smoke != null ? 'fire' : d.kind === 'camera' ? 'camera' : d.kind === 'lock' ? 'lock' : 'dotc' })); } catch { /* none */ }
-  for (const d of devices) if (d.room) alertDevInfo.set(d.id, { room: d.room, name: d.name });
+  for (const d of devices) if (d.room) alertDevNote(d.id, { room: d.room, name: d.name });
   const people = admin && typeof users === 'object' ? (users.list || []).filter((u) => !u.panel).map((u) => ({ id: u.id, name: u.name || u.username, custom: !!config.alerts?.users?.[u.id] })) : [];
   const mutes = alertMutes().filter((m) => m.scope === 'house' || m.scope === uid).map((m) => ({ ...m, mine: m.scope === uid }));
   /* the matrix: what each kind does for me, right now, on my first phone (or as a phone set to "Important") */

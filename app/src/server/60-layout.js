@@ -341,6 +341,9 @@ function shRecord(store, devices, now) {
     if (e.v.length > SH_N) e.v.splice(0, e.v.length - SH_N);
     e.end = slot;
   }
+  /* A device with no reading for a whole day (removed, renamed, or its sensor gone) has nothing left to show: it
+     goes, so its place among the SH_MAX is free for a device that is here now. */
+  for (const id of Object.keys(store)) if (slot - (store[id]?.end || 0) >= SH_N * SH_STEP) delete store[id];
   return store;
 }
 /** The demo's day: a gentle daily swing around the reading now, the same every time for the same device. */

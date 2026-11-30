@@ -42,7 +42,7 @@ async function alertConditions() {
   const C = new Map(), cfg = (id) => { if (!C.has(id)) C.set(id, alertTypeCfg(id)); return C.get(id); }, offline = [], camsOff = [];
   const { devices } = await allDevices();
   for (const d of devices) {
-    if (d.area) alertDevInfo.set(d.id, { room: d.area, name: d.name });
+    if (d.area) alertDevNote(d.id, { room: d.area, name: d.name });
     if (d.water && cfg('leak').on) add(`leak:${d.id}`, { severity: 'critical', title: `Water detected: ${d.name}`, source: d.provider });
     if (d.smoke && cfg('smoke').on) add(`smoke:${d.id}`, { severity: 'critical', title: `Smoke alarm: ${d.name}`, source: d.provider });
     if (d.battery != null && d.battery <= cfg('battery').pct && cfg('battery').on && !/phone|ipad|tablet|laptop|macbook|watch|car\b|_car_|vehicle|tesla|\bev\b|ups/i.test(`${d.id} ${d.name}`)) add(`battery:${d.id}`, { severity: 'notice', title: `Low battery (${d.battery}%): ${d.name}`, source: d.provider });

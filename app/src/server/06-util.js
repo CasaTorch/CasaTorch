@@ -26,7 +26,7 @@ async function getText(url, { headers = {}, timeout = 12000, method = 'GET', bod
   if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status, body: t.slice(0, 200) });
   return { text: t, headers: r.headers };
 }
-if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchUtil = { getText, UA, uaFor };
+if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchUtil = { getText, UA, uaFor, cached: (...a) => cached(...a) };
 async function getJSON(url, opts) { const { text } = await getText(url, { ...opts, headers: { Accept: 'application/json', ...(opts?.headers || {}) } }); return JSON.parse(text); }
 
 /** cached(key, ttlMs, fn): reuse a fresh answer; on failure, serve the last good one (marked stale). */
@@ -37,7 +37,7 @@ async function cached(key, ttl, fn) {
   // Many screens asking at once (or a slow Home Assistant): one fetch, everyone waits for the same answer.
   if (INFLIGHT.has(key)) return INFLIGHT.get(key);
   const p = (async () => {
-    try { const value = await fn(); CACHE.delete(key); CACHE.set(key, { at: Date.now(), ttl, value }); return value; }   // re-added, so the Map stays oldest-first
+    try { const value = await fn(); CACHE.delete(key); CACHE.set(key, { at: Date.now(), ttl, value }); if (CACHE.size > CACHE_MAX * 2) CACHE.delete(CACHE.keys().next().value); return value; }   // re-added, so the Map stays oldest-first; a burst of new keys never doubles it between sweeps
     catch (err) { if (hit) return { ...hit.value, stale: true, error: String(err.message || err) }; throw err; }
     finally { INFLIGHT.delete(key); }
   })();
