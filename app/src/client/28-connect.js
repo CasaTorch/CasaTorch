@@ -132,7 +132,7 @@ async function haDiscoveredCard(conn) {
 async function haAnyModal(conn, after) {
   const q = el('input', { type: 'search', placeholder: T('Search - e.g. Sonos, Tesla, Lutron, Roku'), 'aria-label': T('Search Home Assistant integrations') }), out = el('div', { class: 'ha-any-list' });
   const m = modal(el('div', {}, el('p', { class: 'muted small', style: 'margin-top:0' }, T('Everything Home Assistant can add. Pick one, then give an address or sign in here.')), q, out), { title: T('Add a Home Assistant integration'), wide: true });
-  out.append(el('p', { class: 'muted' }, T('Loading…')));
+  out.append(el('div', { 'aria-busy': 'true', 'aria-label': T('Loading…') }, pgSkel(6)));
   let r; try { r = await api('/api/ha/integrations'); } catch (e) { out.replaceChildren(el('p', { class: 'bad' }, e.message)); return; }
   const have = new Set(r.have || []);
   const draw = () => {

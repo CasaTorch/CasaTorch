@@ -212,7 +212,7 @@ function atSuggestRow(a, redraw) {
 }
 /* The detail sheet: what's wrong (if anything), the last test step by step, the path hop by hop, and the history. */
 async function atOpen(id, a, redraw) {
-  const body = el('div', { class: 'atdetail' }, el('p', { class: 'muted' }, T('Loading…')));
+  const body = el('div', { class: 'atdetail', 'aria-busy': 'true', 'aria-label': T('Loading…') }, pgSkel(5));   // a skeleton of the sheet, not a word, while it loads
   const m = modal(body, { title: T('App test'), wide: true });
   m.querySelector('.box')?.classList.add('pvwide');   // the path graph likes room
   const draw = (t) => {
@@ -230,6 +230,7 @@ async function atOpen(id, a, redraw) {
     const verdict = t.culprit?.who ? el('div', { class: `atverdict ${t.down ? 'bad' : 'warn'}`, role: 'status' }, el('b', {}, t.down ? T('{name} isn\'t answering from home', { name: nm }) : T('{name} is slow from home', { name: nm })), el('span', {}, el('span', { class: 'muted' }, `${T('Likely culprit')} · `), atCulpritLine(t.culprit, nm)), t.culprit.sure === false ? el('span', { class: 'tiny muted' }, T('A best guess from the path and your other tests.')) : null)
       : t.down || t.slow ? el('div', { class: `atverdict ${t.down ? 'bad' : 'warn'}`, role: 'status' }, el('b', {}, t.down ? T('{name} isn\'t answering from home', { name: nm }) : T('{name} is slow from home', { name: nm })), el('span', {}, T('Nothing along the path stands out yet - CasaTorch keeps watching.'))) : null;
     const pathSec = pvSection(t, a, nm, id), route = pathSec.pvCompare ? atRouteChange(t, (at) => { pathSec.pvCompare(at); pathSec.scrollIntoView({ block: 'start', behavior: pvReduced() ? 'auto' : 'smooth' }); }) : null;
+    body.removeAttribute('aria-busy'); body.removeAttribute('aria-label');
     body.replaceChildren(...[
       el('div', { class: 'row between wrap', style: 'gap:10px' }, el('div', { class: 'row', style: 'gap:12px;min-width:0' }, el('span', { class: 'atbadge lg', 'aria-hidden': 'true' }, t.kind === 'router' ? icon('wifi') : t.short), el('div', { style: 'min-width:0' }, el('h2', { style: 'margin:0' }, nm), el('div', { class: 'tiny muted ellipsis' }, t.url || t.target || (t.kind === 'router' ? T('Your router, timed from this CasaTorch') : T('How fast this home looks up names'))))),
         el('span', { class: `pill ${dot}` }, el('span', { class: `dot ${dot}` }), word)),
@@ -248,7 +249,7 @@ async function atOpen(id, a, redraw) {
       pathSec,
       web ? el('h3', { style: 'margin-top:18px' }, T('Time to load today')) : null, web ? atChart(t.runs || []) : null].filter(Boolean));
   };
-  try { draw(await api(`/api/apptests/${encodeURIComponent(id)}`)); } catch (e) { body.replaceChildren(el('p', { class: 'small', style: 'color:var(--bad)' }, e.message)); }
+  try { draw(await api(`/api/apptests/${encodeURIComponent(id)}`)); } catch (e) { body.removeAttribute('aria-busy'); body.replaceChildren(el('p', { class: 'small', style: 'color:var(--bad)' }, e.message)); }
 }
 /* The day's tests as a line (time to load), with a crosshair and a tooltip on hover or touch. */
 function atChart(runs) {
