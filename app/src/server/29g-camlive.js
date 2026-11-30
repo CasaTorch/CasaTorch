@@ -126,11 +126,14 @@ async function go2rtcOf(src) {
   if (src?.kind === 'ha' && src.fast) return { c: src.fast.c, pick: { main: src.fast.main, sub: src.fast.sub } };
   return null;
 }
-/** The plan: the ways this camera can play, best first. via: whose video it is (frigate | ha), for the camera's details. */
-async function camPlan(dev, role = 'full') {
+/** The plan: the ways this camera can play, best first. via: whose video it is (frigate | ha), for the camera's details.
+    q: 'sub' | 'main' - the stream the page asks for (a tile picks by its real pixels, 10b-camhealth.js); by default
+    the small one for a tile and the main one for the full view. */
+async function camPlan(dev, role = 'full', q = null) {
   const src = await camSource(dev); if (!src) return null;
-  const enc = encodeURIComponent(dev), ways = [], s = role === 'tile' ? 'sub' : 'main', go = (sub) => [{ kind: 'mse', url: `/api/camlive/${enc}/mse?s=${sub}` }, { kind: 'hls', url: `/api/camlive/${enc}/hls/stream.m3u8?s=${sub}` }];
-  const mjpegH = role === 'tile' ? 480 : 1080, mjpegFps = role === 'tile' ? 8 : 12;
+  const s = q === 'sub' || q === 'main' ? q : role === 'tile' ? 'sub' : 'main';
+  const enc = encodeURIComponent(dev), ways = [], go = (sub) => [{ kind: 'mse', url: `/api/camlive/${enc}/mse?s=${sub}` }, { kind: 'hls', url: `/api/camlive/${enc}/hls/stream.m3u8?s=${sub}` }];
+  const mjpegH = s === 'sub' ? 480 : 1080, mjpegFps = role === 'tile' ? 8 : 12;
   let why = null, via = null, how = null;
   if (src.kind === 'frigate') {
     const g = await go2rtcOf(src);
@@ -152,7 +155,7 @@ async function camPlan(dev, role = 'full') {
 app.get('/api/camlive/:dev/plan', async (req, res) => {
   if (isDemo()) return res.json({ ways: [], why: 'demo' });
   try {
-    const p = await camPlan(String(req.params.dev), req.query.for === 'tile' ? 'tile' : 'full');
+    const p = await camPlan(String(req.params.dev), req.query.for === 'tile' ? 'tile' : 'full', ['sub', 'main'].includes(req.query.s) ? req.query.s : null);
     return p ? res.json(p) : res.status(404).json({ error: 'no such camera' });
   } catch { return res.json({ ways: [], why: 'error' }); }
 });
@@ -167,7 +170,7 @@ app.get(/^\/api\/camlive\/([^/]+)\/hls\/(.+)$/, async (req, res) => {
       const p = hlsUpstream('go2rtc', file, req.query, { src: req.query.s === 'sub' ? g.pick.sub : g.pick.main }); if (!p) return res.status(404).end();
       const ac = new AbortController(); res.on('close', () => ac.abort());
       const r = await frigateGet(g.c, p, { signal: ac.signal, timeout: 20000 });
-      return hlsPass(r.statusCode, r.headers['content-type'], r, res);
+      return hlsPass(r.statusCode, r.headers['content-type'], r, res, ac);
     }
     if (src.kind === 'ha' && src.stream && !(src.fast && src.ring)) {   // never Home Assistant's (minutes-behind) video for a Ring camera go2rtc has
       const h = config.homeAssistant;
@@ -177,15 +180,21 @@ app.get(/^\/api\/camlive\/([^/]+)\/hls\/(.+)$/, async (req, res) => {
       const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000); res.on('close', () => { clearTimeout(t); ac.abort(); });
       const r = await fetch(`${h.url}${p}`, { headers: { Authorization: `Bearer ${h.token}` }, signal: ac.signal });
       if (r.status === 404) HA_HLS.delete(src.ent);   // the stream ended: the next master playlist starts it again
-      return hlsPass(r.status, r.headers.get('content-type'), r.body, res);
+      return hlsPass(r.status, r.headers.get('content-type'), r.body, res, ac);
     }
     return res.status(404).end();
   } catch { if (!res.headersSent) res.status(502).end(); else res.end(); }
 });
-async function hlsPass(status, type, body, res) {
+async function hlsPass(status, type, body, res, ac = null) {
   if (status >= 300 || !HLS_TYPES.test(String(type || ''))) { try { body?.resume?.(); await body?.cancel?.(); } catch { /* gone */ } return res.status(status === 404 ? 404 : 502).end(); }
   res.setHeader('Content-Type', String(type).split(';')[0]);
-  for await (const chunk of body) if (res.destroyed) break; else if (!res.write(chunk)) await new Promise((ok) => { res.once('drain', ok); res.once('close', ok); });
+  /* A screen that stops reading a file is let go after stuckSeconds (it used to be waited on for ever, a 'close'
+     listener added at every wait). */
+  const { stuckMs } = camRelayConf();
+  for await (const chunk of body) {
+    if (res.destroyed) break;
+    if (!res.write(chunk) && !(await waitDrain(res, stuckMs))) { ac?.abort(); res.destroy(); return; }
+  }
   res.end();
 }
 
@@ -215,17 +224,25 @@ app.get('/api/camlive/:dev/mse', async (req, res) => {
   const dev = String(req.params.dev), src = await camSource(dev).catch(() => null);
   const g = await go2rtcOf(src).catch(() => null); if (!g) return res.status(404).end();
   const pick = g.pick;
-  const n = CL_TUNNELS.get(dev) || 0;
-  if (n >= 8 || [...CL_TUNNELS.values()].reduce((a, b) => a + b, 0) >= 48) return res.status(429).json({ error: 'too many screens are watching live' });
+  /* The same limits as every live relay (29-camcache.js): per house, per screen, per camera - and a screen that stops
+     reading or a camera that stops sending is let go. */
+  const slot = relayOpen(req, res, dev, 'mse', () => socket.destroy());
+  if (!slot) return;
   req.camTunnel = true;
-  CL_TUNNELS.set(dev, n + 1);
-  let counted = true; const uncount = () => { if (counted) { counted = false; CL_TUNNELS.set(dev, Math.max(0, (CL_TUNNELS.get(dev) || 1) - 1)); } };
+  CL_TUNNELS.set(dev, (CL_TUNNELS.get(dev) || 0) + 1);
+  let counted = true; const uncount = () => { if (counted) { counted = false; slot.close(); const n = (CL_TUNNELS.get(dev) || 1) - 1; if (n > 0) CL_TUNNELS.set(dev, n); else CL_TUNNELS.delete(dev); } };
   socket.on('close', uncount);
-  try { await go2rtcTunnel(g.c, req.query.s === 'sub' ? pick.sub : pick.main, req, socket); }
+  try { await go2rtcTunnel(g.c, req.query.s === 'sub' ? pick.sub : pick.main, req, socket, false, slot); }
   catch { uncount(); if (!socket.destroyed) socket.end('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); }
 });
+/* How many live videos are open, and why any were let go - counts only, no addresses. */
+app.get('/api/camlive/relays', (_req, res) => {
+  const c = camRelayConf(), screens = new Set([...RELAYS.values()].map((r) => r.screen));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ open: RELAYS.size, screens: screens.size, max: c.max, perScreen: c.perScreen, perCamera: c.perCamera, stuckSeconds: c.stuckMs / 1000, quietSeconds: c.quietMs / 1000, ...RELAY_STATS });
+});
 /** Open go2rtc's MSE socket (Frigate's /live/mse/api/ws) and join it to the page's. Frigate's sign-in and pinned certificate apply. */
-async function go2rtcTunnel(c, stream, req, socket, retried = false) {
+async function go2rtcTunnel(c, stream, req, socket, retried = false, slot = null) {
   const base = new URL(frigateBase(c));
   if (blockedUrl(base.href)) throw new TypeError('That address is not allowed.');
   const cookie = await frigateCookie(c, retried).catch(() => null);
@@ -255,15 +272,19 @@ async function go2rtcTunnel(c, stream, req, socket, retried = false) {
     };
     up.on('data', onData); up.once('error', onErr); up.once('close', onErr);
   });
-  if (status === 401 && c.user && !retried) { up.destroy(); return go2rtcTunnel(c, stream, req, socket, true); }
+  if (status === 401 && c.user && !retried) { up.destroy(); return go2rtcTunnel(c, stream, req, socket, true, slot); }
   if (status !== 101 || !accept) { up.destroy(); throw new Error(`go2rtc answered ${status}`); }
   if (socket.destroyed) { up.destroy(); return; }
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   if (rest.length) socket.write(rest);
   if (req.camHead?.length) up.write(req.camHead);
   socket.setNoDelay?.(true); up.setNoDelay?.(true);
+  try { socket.setKeepAlive(true, 15000); up.setKeepAlive(true, 15000); } catch { /* fine */ }
   const end = () => { socket.destroy(); up.destroy(); };
   up.on('error', end); up.on('close', end); socket.on('error', end); socket.on('close', end);
+  /* What the relay sweep looks at: bytes from go2rtc (a camera that went quiet), and a screen not reading (the
+     socket's buffer full, so the pipe has paused go2rtc's side). */
+  if (slot) { up.on('data', slot.in); up.on('pause', () => slot.blocked(true)); socket.on('drain', () => slot.blocked(false)); }
   up.pipe(socket); socket.pipe(up); up.resume();
 }
 

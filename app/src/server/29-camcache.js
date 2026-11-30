@@ -99,25 +99,97 @@ setInterval(() => {
 
 if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchSnap = { snapTrim, snapQuiet, SNAP_QUIET_IDLE, SNAP_QUIET_AFTER };
 
+/* ---- Live video relays: how many, and when one is let go ----
+   Every live picture (an MJPEG pass-through, an MSE socket, an HLS file) goes through this box. A relay is cheap - the
+   camera, Frigate or go2rtc shares one connection among them - so the limits are about runaway screens, not cost:
+   48 live videos in all, 16 for any one screen (a 4x4 camera wall), 12 screens on the same camera. Before, MJPEG
+   allowed 3 viewers per camera for the whole house (two screens on the Cameras tab and a phone took them all).
+   Two ways a relay used to live for ever: a screen that went to sleep or off the Wi-Fi without closing stops reading,
+   and nothing timed it out - the relay kept its slot and the camera connection until the server restarted; and a
+   camera that stopped sending kept the screen waiting on a connection that would never say anything again. A screen
+   that hasn't read for stuckSeconds (20) and a camera that has sent nothing for quietSeconds (30) are now let go;
+   the page's own watchdog (10c-camplayer.js) reconnects, cleanly, from a keyframe.
+   config.liveVideo = { maxStreams, perScreen, perCamera, stuckSeconds, quietSeconds } to change them;
+   /api/camlive/relays shows the counts (no addresses). */
+function camRelayConf() {
+  const r = config.liveVideo && typeof config.liveVideo === 'object' ? config.liveVideo : {};
+  const n = (v, d, lo, hi) => (Number.isFinite(Number(v)) && Number(v) >= lo ? Math.min(hi, Math.round(Number(v))) : d);
+  return { max: n(r.maxStreams, 48, 1, 256), perScreen: n(r.perScreen, 16, 1, 256), perCamera: n(r.perCamera, 12, 1, 64),
+    stuckMs: n(r.stuckSeconds, 20, 5, 600) * 1000, quietMs: n(r.quietSeconds, 30, 5, 600) * 1000 };
+}
+const RELAYS = new Map();   // id -> { screen, cam, kind, lastIn, blockedSince, end }
+const RELAY_STATS = { opened: 0, refused: 0, stuck: 0, quiet: 0 };
+let relaySeq = 0;
+/** The screen a request comes from (its address; through Secure Remote Access the visitor's own - 08-signin.js). */
+const relayScreen = (req) => String((typeof clientIp === 'function' ? clientIp(req) : req.socket?.remoteAddress) || '?');
+/** Why a new relay can't open now (a sentence), or null. Pure apart from the Map it reads. */
+function relayRefusal(screen, cam, conf = camRelayConf(), list = RELAYS) {
+  let all = 0, mine = 0, same = 0;
+  for (const r of list.values()) { all += 1; if (r.screen === screen) mine += 1; if (r.cam === cam) same += 1; }
+  if (all >= conf.max) return 'too many live videos are open in the house right now';
+  if (mine >= conf.perScreen) return 'this screen has too many live videos open';
+  if (same >= conf.perCamera) return 'too many screens are watching this camera live';
+  return null;
+}
+/** Open a relay slot: { id, in(), blocked(on), close() } - or null with the refusal already sent (429). `end` is called
+    when the relay is let go (stuck screen, quiet camera) and must close both sides. */
+function relayOpen(req, res, cam, kind, end) {
+  const screen = relayScreen(req), no = relayRefusal(screen, cam);
+  if (no) { RELAY_STATS.refused += 1; if (res && !res.headersSent) res.status(429).json({ error: no }); return null; }
+  const id = ++relaySeq, rec = { screen, cam, kind, lastIn: Date.now(), blockedSince: 0, end };
+  RELAYS.set(id, rec); RELAY_STATS.opened += 1;
+  relayTimer ||= setInterval(relaySweep, 2000); relayTimer.unref?.();
+  return {
+    id,
+    in: () => { rec.lastIn = Date.now(); },
+    blocked: (on) => { rec.blockedSince = on ? rec.blockedSince || Date.now() : 0; },
+    close: () => { RELAYS.delete(id); if (!RELAYS.size && relayTimer) { clearInterval(relayTimer); relayTimer = null; } },
+  };
+}
+let relayTimer = null;
+/** One look at every open relay: a screen stuck (not reading) or a camera quiet for too long is let go. */
+function relaySweep(now = Date.now(), conf = camRelayConf()) {
+  const out = [];
+  for (const [id, r] of RELAYS) {
+    const why = r.blockedSince && now - r.blockedSince > conf.stuckMs ? 'stuck' : now - r.lastIn > conf.quietMs ? 'quiet' : null;
+    if (!why) continue;
+    RELAY_STATS[why] += 1; RELAYS.delete(id); out.push([id, why]);
+    try { r.end(why); } catch { /* already gone */ }
+  }
+  return out;
+}
+/** Wait for a slow screen to catch up ('drain'), for it to leave ('close'), or give up after ms - never a listener left behind. */
+const waitDrain = (res, ms) => new Promise((ok) => {
+  const t = setTimeout(() => go(false), ms);
+  const go = (v = true) => { clearTimeout(t); res.off('drain', go); res.off('close', go); ok(v); };
+  res.on('drain', go); res.on('close', go);
+});
+
 /* Live video as MJPEG, passed straight through to a plain <img> (Frigate, Home Assistant, any integration
-   that offers it). At most 3 viewers per camera, and the upstream connection closes the moment the viewer
-   leaves, so a forgotten tab never keeps a camera streaming. */
-const LIVE_VIEWERS = new Map();
+   that offers it). The upstream connection closes the moment the viewer leaves, so a forgotten tab never keeps a
+   camera streaming; a viewer that stops reading, or a camera that stops sending, is let go (the relays above). */
 async function mjpegPass(req, res, key, url, headers = {}) {
-  const n = LIVE_VIEWERS.get(key) || 0;
-  if (n >= 3) return res.status(429).json({ error: 'three screens are already watching this camera live' });
-  const ac = new AbortController(); LIVE_VIEWERS.set(key, n + 1);
-  let left = false; const done = () => { if (left) return; left = true; ac.abort(); LIVE_VIEWERS.set(key, Math.max(0, (LIVE_VIEWERS.get(key) || 1) - 1)); };
+  const ac = new AbortController();
+  let left = false;
+  const slot = relayOpen(req, res, String(key).replace(/:\d+$/, ''), 'mjpeg', () => { left = true; ac.abort(); try { res.destroy(); } catch { /* gone */ } });
+  if (!slot) return;
+  const done = () => { if (left) { slot.close(); return; } left = true; ac.abort(); slot.close(); };
   res.on('close', done);   // the viewer left (req 'close' fires as soon as a GET's empty body is read)
+  try { res.socket?.setNoDelay(true); res.socket?.setKeepAlive(true, 15000); } catch { /* not a TCP socket */ }
   try {
     const up = typeof url === 'function' ? await url(ac.signal) : await fetch(url, { headers, signal: ac.signal });   // a function: the source opens its own stream (Frigate's pinned https)
     const type = up.headers.get('content-type') || '';
     if (!up.ok || !up.body || !/^multipart\/x-mixed-replace/i.test(type)) { res.status(502).end(); return; }
     res.setHeader('Content-Type', /^multipart\/x-mixed-replace(;\s*boundary=[\w'()+,./:=?-]{1,70})?$/i.test(type) ? type : 'multipart/x-mixed-replace');
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Accel-Buffering', 'no');
-    // A slow screen: wait for it to catch up - or for it to leave (then 'drain' never comes).
-    for await (const chunk of up.body) { if (left) break; if (!res.write(chunk)) await new Promise((ok) => { const go = () => { res.off('drain', go); res.off('close', go); ok(); }; res.on('drain', go); res.on('close', go); }); }
+    // A slow screen: wait for it to catch up - or for it to leave, or for the sweep to let it go.
+    for await (const chunk of up.body) {
+      if (left) break;
+      slot.in();
+      if (!res.write(chunk)) { slot.blocked(true); if (!(await waitDrain(res, 60_000)) || left) break; slot.blocked(false); }
+    }
     res.end();
   } catch { if (!res.headersSent) res.status(502).end(); else res.end(); }
   finally { done(); }
 }
+if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchRelays = { camRelayConf, relayRefusal, relayOpen, relaySweep, RELAYS, RELAY_STATS, waitDrain };
