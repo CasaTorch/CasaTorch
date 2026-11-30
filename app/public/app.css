@@ -103,6 +103,7 @@ label.field { display: block; margin: 10px 0; } label.field > span { display: bl
 .list li:first-child { border-top: 0; padding-top: 2px; }
 .big { font-size: 44px; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 7px 16px; margin: 0; } .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+.kv dd.kv-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; } .kv-chip { display: inline-block; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 1px 9px; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--line); font-size: var(--fs-sm); line-height: 1.6; }
 .empty { color: var(--muted); text-align: center; padding: 36px 12px; }
 .section-title { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 10px; }
 

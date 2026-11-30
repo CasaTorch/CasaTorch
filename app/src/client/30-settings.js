@@ -183,10 +183,12 @@ tab({ id: 'settings', label: 'Settings', icon: 'gear', async render(main, sub) {
   const homeCard = el('div', { class: 'card' }, el('h2', {}, T('Home screen')), el('p', { class: 'small muted', style: 'margin-top:0' }, T('Add, move and resize widgets on the Home screen (Edit layout). Every screen in the house gets the same layout.')),
     el('div', { class: 'row wrap' }, el('a', { class: 'btn primary', href: '#home', onclick: () => setTimeout(() => $('.top .btn.primary')?.click(), 400) }, icon('plus'), T('Add a widget')), el('button', { class: 'btn', onclick: async () => { await post('/api/layout', { reset: true }, 'PUT'); toast(T('Home screen reset')); } }, icon('reset'), T('Reset layout')), el('a', { class: 'btn', href: '#photos' }, T('Manage photos')), el('a', { class: 'btn', href: '#calendar' }, T('Calendar'))));
 
+  /* a list as small chips that wrap whole (a narrow card never breaks "49ers (NFL)" across lines) */
+  const kvChips = (list) => el('dd', { class: 'kv-chips' }, ...(list?.length ? list.map((x) => el('span', { class: 'kv-chip' }, x)) : ['-']));
   const c = s.connected || {}, yes = (v) => (v ? (typeof v === 'number' ? `${v}` : T('Connected')) : '-');
   const conn = el('div', { class: 'card' }, el('h2', {}, T('Connected')), el('dl', { class: 'kv' },
     [['Home Assistant', c.homeAssistant], ['Philips Hue', c.hue], ['Shelly devices', c.shelly], ['Cameras', c.cameras], ['YoLink', c.yolink], ['Ring', c.ring]].flatMap(([k, v]) => [el('dt', {}, T(k)), el('dd', {}, yes(v))]),
-    el('dt', {}, T('Weather for')), el('dd', {}, s.location?.name || '-'), el('dt', {}, T('Calendars')), el('dd', {}, [...(s.calendars || []), 'CasaTorch calendar'].join(', ')), el('dt', {}, T('Teams')), el('dd', {}, s.teams?.join(', ') || '-'), el('dt', {}, T('News')), el('dd', {}, s.feeds?.join(', ') || '-')));
+    el('dt', {}, T('Weather for')), el('dd', {}, s.location?.name || '-'), el('dt', {}, T('Calendars')), kvChips([...(s.calendars || []), 'CasaTorch calendar']), el('dt', {}, T('Teams')), kvChips(s.teams), el('dt', {}, T('News')), kvChips(s.feeds)));
 
   const pw = el('input', { type: 'password', placeholder: T('Your CasaTorch password'), autocomplete: 'current-password' });
   const rerun = el('button', { class: 'btn' }, T('Run setup again'));
