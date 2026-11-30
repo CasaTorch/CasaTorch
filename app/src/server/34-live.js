@@ -50,10 +50,31 @@ function liveChanged(entityId) {
   if (LIVE.slow) return;
   LIVE.slow = setTimeout(() => { LIVE.slow = null; liveTell(); }, Math.max(250, 3000 - (Date.now() - LIVE.slowAt)));
 }
+/* A screen that stopped reading (a tablet whose Wi-Fi froze, a laptop gone to sleep with the tab open) must not make
+   CasaTorch keep every tick for it in memory: ticks only say "something changed", so a screen that is behind skips
+   them (the next one it reads says the same), and one that is far behind for a minute is closed - it opens a new
+   stream when it wakes (00-core.js), and catches up then. */
+const LIVE_BEHIND = 16 * 1024, LIVE_STUCK = 256 * 1024, LIVE_STUCK_MS = 60_000;
+/** Send one line to every screen, skipping those that are behind and closing those that are stuck. Pure apart from
+    the writes (clients: a Set of responses; unit-tested in test/longrun-unit.mjs). */
+function liveSend(clients, line, now = Date.now()) {
+  let sent = 0;
+  for (const res of clients) {
+    const behind = res.writableLength || 0;
+    if (behind > LIVE_BEHIND) {
+      res.liveBehindAt ||= now;
+      if (behind > LIVE_STUCK || now - res.liveBehindAt > LIVE_STUCK_MS) { clients.delete(res); try { res.destroy(); } catch { /* gone */ } }
+      continue;
+    }
+    res.liveBehindAt = 0;
+    try { res.write(line); sent++; } catch { clients.delete(res); }
+  }
+  return sent;
+}
 function liveTell() {
   LIVE.slowAt = Date.now();
-  const line = `data: ${JSON.stringify({ type: 'tick', at: LIVE.slowAt })}\n\n`;
-  for (const res of LIVE.clients) { try { res.write(line); } catch { LIVE.clients.delete(res); } }
+  if (!LIVE.clients.size) return;   // nobody is looking: nothing to say
+  liveSend(LIVE.clients, `data: ${JSON.stringify({ type: 'tick', at: LIVE.slowAt })}\n\n`, LIVE.slowAt);
 }
 /* A change CasaTorch made itself (a switch from the dashboard): tell the other screens too. */
 const liveNudge = () => { clearTimeout(LIVE.fast); LIVE.fast = setTimeout(liveTell, 250); };
@@ -65,14 +86,16 @@ app.get('/api/live/events', (req, res) => {
   // Signed out elsewhere (or removed): the open stream ends too, at the next beat. The beat is a real message (not a
   // comment, which pages can't see): a page that hears nothing for 50 seconds knows its connection died (a phone
   // that moved from Wi-Fi to mobile data) and opens a new one. It also keeps tunnels and proxies from closing it.
-  const sk = req.session?.key;
+  res.liveSession = req.session?.key || null;
   req.socket?.setNoDelay?.(true); req.socket?.setKeepAlive?.(true, 20_000);
-  const beat = setInterval(() => {
-    if (sk && signInOn() && !sessions[sk]) { res.end(); return; }
-    try { res.write(`data: {"type":"beat","at":${Date.now()}}\n\n`); } catch { /* closing */ }
-  }, 20_000);
-  res.on('close', () => { clearInterval(beat); LIVE.clients.delete(res); });
+  res.on('close', () => { LIVE.clients.delete(res); });
 });
+/* One beat for every screen (not a timer per screen): every 20 seconds. */
+setInterval(() => {
+  if (!LIVE.clients.size) return;
+  for (const res of LIVE.clients) if (res.liveSession && signInOn() && !sessions[res.liveSession]) { LIVE.clients.delete(res); try { res.end(); } catch { /* gone */ } }
+  liveSend(LIVE.clients, `data: {"type":"beat","at":${Date.now()}}\n\n`);
+}, 20_000).unref?.();
 /* A connection that went quiet is a dead one: Home Assistant's machine lost power, Wi-Fi dropped, a router forgot
    the connection. Nothing says "closed" then, and the screens would show the last states as current forever. So
    after 25 quiet seconds CasaTorch pings, and with no answer at all for 75 (or no sign-in within 30) it drops the
@@ -91,3 +114,4 @@ setInterval(() => {
   if (LIVE.ws && (!h?.url || h.url !== LIVE.url || liveTokenTag(h.token) !== LIVE.token)) { const ws = LIVE.ws; LIVE.ws = null; LIVE.ok = false; LIVE.states = null; try { ws.close(); } catch { /* gone */ } }
   if (!LIVE.ws) haLiveStart();
 }, 30_000).unref?.();
+if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchLive = { liveSend, LIVE, LIVE_BEHIND, LIVE_STUCK, LIVE_STUCK_MS };
