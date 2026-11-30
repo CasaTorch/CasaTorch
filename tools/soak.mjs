@@ -9,7 +9,7 @@
  *   cd app && node build.mjs && node ../tools/soak.mjs            (SOAK_MIN=10, SOAK_SCREENS=20, SOAK_JSON=<file>)
  *
  * Its own temp data folder and free ports; nothing real is touched. Exit code 1 if the heap grew more than
- * SOAK_MAX_GROWTH_MB (default 25) from the first to the last quarter of the run.
+ * SOAK_MAX_GROWTH_MB (default 25) from the first to the second half of the run (the lowest sample of each).
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -74,13 +74,13 @@ while (Date.now() < end) {
 }
 stopLoad = true;
 for (const r of streams) r.destroy();
-const q = Math.max(1, Math.floor(samples.length / 4));
+const q = Math.max(1, Math.floor(samples.length / 2));   // halves: the lowest sample in each is right after a garbage collection
 const minOf = (xs, k) => Math.min(...xs.map((x) => x[k]));
 const first = samples.slice(0, q), last = samples.slice(-q);
 const growth = minOf(last, 'heapMB') - minOf(first, 'heapMB'), rssGrowth = minOf(last, 'rssMB') - minOf(first, 'rssMB');
 const result = { minutes: MIN, screens: SCREENS, cameras: cams.length, requests: calls, ticksRead: ticks, heapFirstMB: minOf(first, 'heapMB'), heapLastMB: minOf(last, 'heapMB'), heapGrowthMB: growth, rssGrowthMB: rssGrowth, samples };
 if (process.env.SOAK_JSON) fs.writeFileSync(process.env.SOAK_JSON, JSON.stringify(result, null, 1));
-console.log(`\nheap (lowest of first vs last quarter): ${result.heapFirstMB} -> ${result.heapLastMB} MB (${growth >= 0 ? '+' : ''}${growth} MB); rss ${rssGrowth >= 0 ? '+' : ''}${rssGrowth} MB; ${calls} requests`);
+console.log(`\nheap (lowest of first vs second half): ${result.heapFirstMB} -> ${result.heapLastMB} MB (${growth >= 0 ? '+' : ''}${growth} MB); rss ${rssGrowth >= 0 ? '+' : ''}${rssGrowth} MB; ${calls} requests`);
 stop();
 try { fs.rmSync(data, { recursive: true, force: true }); } catch { /* best effort */ }
 process.exit(growth > MAX_GROWTH ? 1 : 0);
