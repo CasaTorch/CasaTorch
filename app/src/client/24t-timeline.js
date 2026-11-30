@@ -27,6 +27,7 @@ function tlDayLabel(iso, now = Date.now()) {
   return fmt(iso, { weekday: 'long', month: 'long', day: 'numeric' });
 }
 /** Events grouped by day, in order. Pure apart from the time zone. */
+const TL_PAGE = 120;
 function tlByDay(events) {
   const out = []; let cur = null;
   for (const e of events) { const k = dayKey(e.at); if (!cur || cur.key !== k) out.push(cur = { key: k, label: tlDayLabel(e.at), list: [] }); cur.list.push(e); }
@@ -49,7 +50,7 @@ function tlRow(e) {
   const openable = !!(e.clip || pic);
   return el(openable ? 'button' : 'div', { class: 'tl-row', type: openable ? 'button' : null, onclick: openable ? () => tlOpen(e) : null },
     el('span', { class: 'tl-time' }, fmtTime(e.at)),
-    pic ? el('img', { class: 'tl-thumb', loading: 'lazy', alt: '', src: pic }) : el('span', { class: `tl-ic tl-${e.type}`, 'aria-hidden': 'true' }, icon(tlIcon(e), 18)),
+    pic ? el('img', { class: 'tl-thumb', loading: 'lazy', decoding: 'async', alt: '', src: pic }) : el('span', { class: `tl-ic tl-${e.type}`, 'aria-hidden': 'true' }, icon(tlIcon(e), 18)),
     el('span', { class: 'tl-txt' }, el('b', {}, title), line ? el('span', { class: 'tiny muted' }, line) : null),
     e.clip ? el('span', { class: 'tl-play', title: T('Play the clip'), 'aria-label': T('Play the clip') }, icon('play', 14)) : null);
 }
@@ -84,13 +85,16 @@ tab({ id: 'timeline', label: 'Timeline', icon: 'list', nav: false, async render(
     const filters = el('div', { class: 'tl-filters' }, range, el('div', { class: 'row wrap', style: 'gap:10px;align-items:flex-end' }, pickOf('camera', d.cameras, 'Camera', 'All cameras'), pickOf('person', d.people, 'Person', 'Everyone')), kinds);
     const errs = (d.errors || []).length ? el('div', { class: 'card tl-err', role: 'alert' }, el('div', { class: 'row', style: 'gap:10px;align-items:center' }, icon('info', 18),
       el('div', { class: 'grow small' }, T('Frigate didn\'t answer, so its events are missing: {error}', { error: d.errors[0].error })), el('button', { class: 'btn small', onclick: () => { NET.reset?.(); draw(); } }, icon('reset', 16), T('Try again')))) : null;
-    const days = tlByDay(d.events);
+    /* A long day (a busy driveway): the newest 120 rows first, more on a tap - a page of 400 rows with pictures is
+       slow to draw and scroll on a wall tablet, and the minute's refresh would redraw them all. */
+    const showN = Math.max(TL_PAGE, Math.min(d.events.length, body.__showN || TL_PAGE)), days = tlByDay(d.events.slice(0, showN));
+    const moreRows = d.events.length > showN ? el('button', { type: 'button', class: 'btn small tl-showmore', onclick: () => { body.__showN = showN + TL_PAGE; draw(); } }, T('Show more')) : null;
     const list = days.length ? days.map((g) => el('section', { class: 'tl-day' }, el('h2', { class: 'tl-dayh' }, g.label, el('span', { class: 'tiny muted' }, String(g.list.length))), el('div', { class: 'tl-list' }, g.list.map(tlRow))))
       : [el('div', { class: 'card tl-empty' }, el('b', {}, st.type || st.camera || st.person ? T('Nothing matches these filters.') : T('Nothing happened in this time.')),
         el('p', { class: 'small muted' }, d.frigate ? T('Doorbell presses, motion, the alarm, locks and what your cameras see show up here as they happen.') : T('Doorbell presses, motion, the alarm and locks show up here as they happen. Connect Frigate to add what your cameras see, with clips.')),
         st.type || st.camera || st.person ? el('button', { class: 'btn small', onclick: () => { st.type = st.camera = st.person = null; draw(); } }, T('Show everything')) : null)];
     const more = !d.pro && d.events.length ? el('p', { class: 'small muted tl-more' }, T('Basic shows the last 24 hours. Pro keeps 30 days.'), ' ', el('a', { href: '#settings/pro' }, T('Get Pro'))) : null;
-    body.replaceChildren(...[filters, errs, ...list, d.total > d.events.length ? el('p', { class: 'tiny muted' }, T('Showing the newest {n}.', { n: d.events.length })) : null, more].filter(Boolean));
+    body.replaceChildren(...[filters, errs, ...list, moreRows, d.total > d.events.length ? el('p', { class: 'tiny muted' }, T('Showing the newest {n}.', { n: d.events.length })) : null, more].filter(Boolean));
   };
   await draw();
   return () => draw();   // the page's own refresh (every minute while it's open)
