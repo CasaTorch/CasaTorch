@@ -7,6 +7,17 @@
   --rail-bg: rgba(8, 11, 19, .82); --solid: #111827; --inset: rgba(0, 0, 0, .28); --on-accent: #06101e; --glow-a: rgba(94, 184, 255, .10); --glow-b: rgba(139, 123, 255, .10); --banner-text: #fde68a;
   --radius: 20px; --gap: 14px; --row: 78px;
   --font: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* design tokens (the polish pass): one spacing scale, one type scale, three radii, three elevations, one motion
+     curve. Colors stay in the themes (themes:begin below), so every theme keeps its contrast checks. */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-lg: 17px; --fs-xl: 20px; --fs-2xl: 26px;
+  --r-sm: 10px; --r-md: 14px; --r-lg: var(--radius); --r-pill: 999px;
+  --ease: cubic-bezier(.2, .7, .2, 1); --ease-out: cubic-bezier(.16, 1, .3, 1); --t-fast: .12s; --t-med: .2s; --t-slow: .32s;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .18), 0 1px 1px rgba(0, 0, 0, .1);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, .2), 0 10px 28px -10px rgba(0, 0, 0, .45);
+  --shadow-3: 0 2px 6px rgba(0, 0, 0, .22), 0 30px 80px -20px rgba(0, 0, 0, .6);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 38%, transparent);
+  --hairline: inset 0 1px 0 rgba(255, 255, 255, .04);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -18,7 +29,9 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 :root[data-theme="light"] { --bg: #eef2f8; --surface: rgba(255, 255, 255, .82); --surface-2: rgba(15, 23, 42, .04); --surface-3: rgba(15, 23, 42, .08); --line: rgba(15, 23, 42, .09); --line-2: rgba(15, 23, 42, .18);
   --text: #0f172a; --muted: #586377; --faint: #5f6b80; --rail-bg: rgba(255, 255, 255, .75); --solid: #ffffff; --inset: rgba(15, 23, 42, .05); --glow-a: rgba(94, 184, 255, .18); --glow-b: rgba(139, 123, 255, .14); --banner-text: #92400e; color-scheme: light;
   /* status colors dark enough to read as text on a light card (WCAG AA 4.5:1) */
-  --good: #047857; --warn: #a14b07; --bad: #be123c; }
+  --good: #047857; --warn: #a14b07; --bad: #be123c;
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, .06); --shadow-2: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 24px -6px rgba(15, 23, 42, .1);
+  --shadow-3: 0 2px 6px rgba(15, 23, 42, .08), 0 30px 70px -20px rgba(15, 23, 42, .28); --hairline: inset 0 1px 0 rgba(255, 255, 255, .6); }
 /* links in light mode: the chosen accent, deepened so it reads on white (the accent itself stays for buttons and fills) */
 :root[data-theme="light"] .callout a { color: color-mix(in srgb, var(--accent) 48%, #0f172a); }
 :root[data-theme="light"] .dot-count { color: #fff; } :root[data-theme="light"] .pill.ha { color: #0b6a96; }
@@ -289,6 +302,66 @@ input[type=checkbox]:focus-visible, input[type=radio]:focus-visible, input[type=
 .card { transition: border-color .2s, transform .2s; } .card:hover { border-color: var(--line-2); }
 * { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* ---- polish 2: the tokens at work - calm elevation, one focus ring, states that answer, no layout shift ---- */
+html { text-rendering: optimizeLegibility; font-feature-settings: "cv11", "ss01"; }
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) { html { scrollbar-gutter: stable; } }   /* a mouse and a real scrollbar: a page with or without one never jumps sideways */
+h1, h2, h3, .top h1 { text-wrap: balance; } p { text-wrap: pretty; }
+.num, .big, .clock, .badge, .nav .badge, td.num { font-variant-numeric: tabular-nums; }
+/* buttons: one motion, a lift on hover for the main action, a press you can feel, one ring for the keyboard */
+.btn { transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), box-shadow var(--t-med) var(--ease), transform var(--t-fast) var(--ease), filter var(--t-fast) var(--ease); }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(.985); }
+.btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 6px 18px -8px color-mix(in srgb, var(--accent) 75%, transparent); }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.06) saturate(1.04); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .26), 0 10px 24px -8px color-mix(in srgb, var(--accent) 80%, transparent); }
+.btn.primary:focus-visible { box-shadow: var(--ring), inset 0 1px 0 rgba(255, 255, 255, .22); }
+:root[data-theme="light"] .btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 3px 10px -4px color-mix(in srgb, var(--accent) 55%, transparent); }
+.btn.ghost:hover:not(:disabled) { background: var(--surface-2); }
+.btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--bad) 10%, transparent); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
+.btn:disabled { cursor: not-allowed; filter: saturate(.6); }
+/* fields: a hover hint and the same ring as buttons */
+input, select, textarea { transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-med) var(--ease), background var(--t-fast) var(--ease); }
+input:hover:not(:focus):not(:disabled), select:hover:not(:focus):not(:disabled), textarea:hover:not(:focus):not(:disabled) { border-color: var(--line-2); }
+input:focus, select:focus, textarea:focus { box-shadow: var(--ring); }
+input::placeholder, textarea::placeholder { color: var(--faint); opacity: .9; }
+/* cards and tiles: a soft elevation and a top hairline, so glass reads as a surface in dark and light */
+.card, .tile { box-shadow: var(--hairline), var(--shadow-1); }
+.tile { transition: box-shadow var(--t-med) var(--ease), border-color var(--t-med) var(--ease); }
+.tile:hover:not(.dragging):not(.ph) { border-color: var(--line-2); box-shadow: var(--hairline), var(--shadow-2); }
+.card { transition: border-color var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease); }
+:root[data-theme="light"] .card, :root[data-theme="light"] .tile { box-shadow: var(--hairline), var(--shadow-2); }
+/* the side bar: the page you're on has a quiet accent mark; icons line up on the same beat */
+.nav a { transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.nav a.on::before { content: ""; position: absolute; left: 0; top: 50%; width: 3px; height: 22px; margin-top: -11px; border-radius: 0 3px 3px 0; background: linear-gradient(var(--accent), var(--accent-2)); }
+.nav a:focus-visible { outline: none; box-shadow: var(--ring); }
+@media (max-width: 760px) { .nav a.on::before { display: none; } }
+/* chips, segmented controls, pills: one pill radius, one motion */
+.chips button, .seg button { transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.chips button:focus-visible, .seg button:focus-visible { outline: none; box-shadow: var(--ring); }
+.seg button:hover:not(.on) { color: var(--text); background: var(--surface-2); }
+.pill { line-height: 1.5; }
+/* lists: rows answer the pointer */
+.list li { transition: background var(--t-fast) var(--ease); }
+/* sheets and toasts: arrive, don't pop */
+#modal { animation: fadeIn var(--t-med) var(--ease); }
+#modal .box { box-shadow: var(--shadow-3); animation: modalIn var(--t-slow) var(--ease-out); }
+.toast { box-shadow: var(--shadow-3); animation: toastIn var(--t-slow) var(--ease-out); }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes modalIn { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, 8px); } }
+/* empty states: the same calm look everywhere - centered words, a faint frame, the action under them */
+.pg-empty-state, .tl-empty, .en-empty, .disc-empty, .inbox-empty { color: var(--muted); }
+.allclear > div { max-width: 34ch; }
+.allclear .btn { margin-top: var(--sp-2); }
+/* loading: skeletons breathe instead of spinning */
+.skel-line { display: block; height: 12px; border-radius: 6px; margin: 8px 0; background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%); background-size: 200% 100%; animation: pg-shimmer 1.4s ease-in-out infinite; }
+.skel-line.w60 { width: 60%; } .skel-line.w80 { width: 80%; } .skel-line.w40 { width: 40%; }
+/* long lists draw only what's on screen (the timeline's days) */
+.tl-day { content-visibility: auto; contain-intrinsic-size: auto 480px; }
+/* selection and links */
+a { text-underline-offset: 2px; text-decoration-thickness: from-font; }
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+@media (prefers-reduced-motion: reduce) { #modal, #modal .box, .toast { animation: none; } .btn:active:not(:disabled) { transform: none; } }
 
 .card h2 > svg { width: 16px; height: 16px; flex: none; }
 @media (min-width: 1100px) { .cards > .card.wide { grid-column: span 2; } }

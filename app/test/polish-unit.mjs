@@ -37,4 +37,14 @@ export default async function polishTests(t) {
     assert.match(core, /try \{ await r\(\); pageStale\(null\); \} catch \(err\) \{ if \(r === refresher && !err\?\.aborted\) pageStale\(err\); \}/);
     assert.doesNotMatch(grid + fs.readFileSync(new URL('../src/client/06d-drawer.js', import.meta.url), 'utf8'), /Could not load: \{message\}/, 'no bare message without a way to try again');
   });
+  t('polish: one set of design tokens; the new motion stops when the device asks for less; the wizard\'s buttons sit on a solid bar', () => {
+    const css = fs.readFileSync(new URL('../public/app.css', import.meta.url), 'utf8'), setup = fs.readFileSync(new URL('../public/setup.css', import.meta.url), 'utf8');
+    for (const k of ['--sp-4', '--fs-md', '--r-md', '--ease', '--t-med', '--shadow-1', '--shadow-2', '--shadow-3', '--ring']) assert.match(css, new RegExp(`${k}:`), k);
+    assert.match(css, /\.btn:focus-visible \{ outline: none; box-shadow: var\(--ring\); \}/, 'one keyboard ring on buttons');
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ #modal, #modal \.box, \.toast \{ animation: none; \}/);
+    assert.match(css, /\.tl-day \{ content-visibility: auto;/, 'long timelines draw only what is on screen');
+    assert.doesNotMatch(css.slice(css.indexOf('/* themes:begin'), css.indexOf('/* themes:end */')), /--shadow|--sp-|--ring/, 'the themes stay colors only (their contrast checks)');
+    assert.match(setup, /footer \{ margin: 0 -18px;[^}]*backdrop-filter: blur/, 'the wizard footer is frosted');
+    assert.match(setup, /@media \(prefers-reduced-motion: reduce\) \{ button, \.opt \{ transition: none; \}/);
+  });
 }
