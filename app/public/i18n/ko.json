@@ -4372,7 +4372,7 @@
 "Tap at least 3 corners.": "최소 3개 모서리를 탭하세요.",
 "Tap both ends of a wall on the picture, then type how long it really is: the picture is scaled to match.": "그림에서 벽의 양 끝을 탭한 뒤 실제 길이를 입력하면 그림 크기가 맞춰집니다.",
 "Tap each corner of the room.": "방의 각 모서리를 탭하세요.",
-"Tap for 48 hours and 14 days": "탭하면 48시간과 14일",
+"Tap for 48 hours and {n} days": "탭하면 48시간과 {n}일",
 "Tap if it isn't out after all": "아직 안 내놨으면 탭하세요",
 "Tap inside a room to add a roof window.": "방 안을 탭하여 지붕 창을 추가하세요.",
 "Tap inside a room.": "방 안을 탭하세요.",

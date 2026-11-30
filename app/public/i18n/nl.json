@@ -4262,7 +4262,7 @@
 "Tap at least 3 corners.": "Tik minstens 3 hoeken aan.",
 "Tap both ends of a wall on the picture, then type how long it really is: the picture is scaled to match.": "Tik op beide uiteinden van een muur op de afbeelding en typ de echte lengte: de afbeelding wordt op schaal gebracht.",
 "Tap each corner of the room.": "Tik op elke hoek van de kamer.",
-"Tap for 48 hours and 14 days": "Tik voor 48 uur en 14 dagen",
+"Tap for 48 hours and {n} days": "Tik voor 48 uur en {n} dagen",
 "Tap if it isn't out after all": "Tik als hij toch niet buiten staat",
 "Tap inside a room to add a roof window.": "Tik in een kamer om een dakraam toe te voegen.",
 "Tap inside a room.": "Tik in een kamer.",

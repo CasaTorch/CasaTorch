@@ -87,7 +87,7 @@ widget({ id: 'weather', title: 'Weather', icon: 'sun', cat: 'time', essential: t
         w >= 5 ? el('div', { style: 'padding:0 12px;align-self:center' }, el('div', { class: 'temp-bar', style: `margin-left:${((d.lo - lo) / Math.max(1, hi - lo)) * 100}%;width:${((d.hi - d.lo) / Math.max(1, hi - lo)) * 100}%` })) : el('span', { class: 'muted small ellipsis' }, wxWord(d.words)),
         el('span', { class: 'num' }, `${d.hi}° `, el('span', { class: 'muted' }, `${d.lo}°`))))));
     }
-    if (h >= 4) parts.push(el('div', { class: 'wx-foot tiny faint' }, el('span', {}, wx.credit ? T(wx.credit) : ''), w >= 4 ? el('span', { class: 'wx-more' }, T('Tap for 48 hours and 14 days')) : null));
+    if (h >= 4) parts.push(el('div', { class: 'wx-foot tiny faint' }, el('span', {}, wx.credit ? T(wx.credit) : ''), w >= 4 ? el('span', { class: 'wx-more' }, T('Tap for 48 hours and {n} days', { n: wx.forecastDays === 14 ? 14 : 10 })) : null));
     b.replaceChildren(...parts);
   } });
 

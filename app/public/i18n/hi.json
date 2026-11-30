@@ -4370,7 +4370,7 @@
 "Tap at least 3 corners.": "कम से कम 3 कोनों पर टैप करें।",
 "Tap both ends of a wall on the picture, then type how long it really is: the picture is scaled to match.": "तस्वीर पर दीवार के दोनों सिरों पर टैप करें, फिर उसकी असली लंबाई लिखें: तस्वीर उसी हिसाब से स्केल होगी।",
 "Tap each corner of the room.": "कमरे के हर कोने पर टैप करें।",
-"Tap for 48 hours and 14 days": "48 घंटे और 14 दिन के लिए टैप करें",
+"Tap for 48 hours and {n} days": "48 घंटे और {n} दिन के लिए टैप करें",
 "Tap if it isn't out after all": "अगर बाहर नहीं रखा तो टैप करें",
 "Tap inside a room to add a roof window.": "छत की खिड़की जोड़ने के लिए कमरे के अंदर टैप करें।",
 "Tap inside a room.": "कमरे के अंदर टैप करें।",

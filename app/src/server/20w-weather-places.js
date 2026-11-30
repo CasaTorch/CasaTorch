@@ -1,17 +1,19 @@
 /* ======================================================================
- * The weather pop-out's extras: 14 days, and other places.
+ * The weather pop-out's extras: other places, and (only when the owner turns it on) days 11-14.
  *
- * 14 days: MET Norway (20-weather.js) forecasts about 10 days. The days after that, up to 14, come from Open-Meteo's
- * daily forecast for the same place (no key; its free service is for non-commercial use, which a household's own
- * dashboard is - config.weather.longRange = false turns it off). Only days MET has no answer for are added, each
- * marked, and the credit names both. If Open-Meteo doesn't answer, the 10 days stand.
+ * The forecast is MET Norway's (20-weather.js, CC BY 4.0, credited): about 10 days.
+ *
+ * Days 11-14 come from Open-Meteo's daily forecast - but Open-Meteo's free service is for non-commercial use only, and
+ * CasaTorch is sold, so it is OFF unless the owner sets config.weather.longRange = true (their own household's use, or
+ * their own Open-Meteo plan). Then only days MET has no answer for are added, each marked, and the credit names both.
  *
  * Other places: up to 8, the same on every screen, added by postcode or town name - "10001", "SW1A 1AA", "75008",
- * "Lyon". Looked up HERE, never in the browser: Open-Meteo's geocoding first (it knows postcodes in many countries),
- * then Zippopotam.us for a postcode (in the house's country), then OpenStreetMap's Nominatim for a town (its usage
- * rules, 61-widgets.js). What the person typed is checked first, and only a checked latitude and longitude go into a
- * forecast request. Lookups are kept 30 days, forecasts 30 minutes (/api/w/forecast). Admins add and remove places;
- * everyone signed in sees them.
+ * "Lyon". Looked up HERE, never in the browser: OpenStreetMap's Nominatim first (its usage policy: CasaTorch's own
+ * User-Agent, one request a second per box, cached, credited - 61-widgets.js), then Zippopotam.us for a postcode (in
+ * the house's country). Open-Meteo's geocoding only when the owner has turned Open-Meteo on (config.weather.longRange
+ * or config.weather.openMeteo = true). What the person typed is checked first, and only a checked latitude and
+ * longitude go into a forecast request. Lookups are kept 30 days, forecasts 30 minutes (/api/w/forecast). Admins add
+ * and remove places; everyone signed in sees them.
  * Kept in DATA_DIR/weather-places.json.
  * ====================================================================== */
 const WXP_FILE = path.join(DATA_DIR, 'weather-places.json');
@@ -61,6 +63,12 @@ function wxpFromOpenMeteo(j, query) {
     if (!r) return null;
   }
   return { name: wxpLabel(r.name, r.admin1, r.country_code), lat: wxpR4(r.latitude), lon: wxpR4(r.longitude), cc: wxpCc(r.country_code), postcode: query.postal ? query.q.toUpperCase() : null };
+}
+/** Nominatim's answer (placeView'd, 61-widgets.js) -> the place, or null. A postcode keeps what was typed. */
+function wxpFromNominatim(list, query) {
+  const p = (Array.isArray(list) ? list : []).find((x) => x && wxpCoordOk(x.lat, x.lon) && wxpName(x.name));
+  if (!p) return null;
+  return { name: wxpName(query.postal ? `${query.q.toUpperCase()}, ${p.name}` : p.name), lat: wxpR4(p.lat), lon: wxpR4(p.lon), cc: wxpCc(p.cc), postcode: query.postal ? query.q.toUpperCase() : null };
 }
 /** Zippopotam.us's answer for a postcode -> the place, or null. */
 function wxpFromZippo(j, query) {
@@ -113,7 +121,9 @@ function wxpMergeDays(met = [], more = [], max = 14) {
   const last = met.length ? met[met.length - 1].date : '';
   return [...met, ...more.filter((x) => x.date > last)].slice(0, max);
 }
-const wxpLongOn = () => config.weather?.longRange !== false;
+/* Open-Meteo is used only when the owner turns it on: its free service is non-commercial only (THIRD_PARTY_NOTICES.md). */
+const wxpLongOn = () => config.weather?.longRange === true;
+const wxpOpenMeteoOn = () => wxpLongOn() || config.weather?.openMeteo === true;
 /** The forecast with days 11-14 added when it can be (never fails: without them, the forecast as it was). */
 async function wxpLonger(f, lat, lon) {
   if (!wxpLongOn() || !f?.days?.length || f.days.length >= 14) return f;
@@ -131,15 +141,23 @@ function wxpCountryHint(acceptLanguage, tz = houseTz()) {
   const m = /^[a-z]{2,3}-([A-Za-z]{2})\b/.exec(String(acceptLanguage || '').split(',')[0].trim());
   return m ? m[1].toUpperCase() : null;
 }
+/** The ways to look a place up, in order. Pure (test/weather-places-unit.mjs): Nominatim, then Zippopotam.us for a
+    postcode, then Open-Meteo only when it is turned on. */
+const wxpWays = (query, urls, openMeteo = wxpOpenMeteoOn()) => [query.postal ? 'nominatim-postal' : 'nominatim', ...(urls.zippo ? ['zippo'] : []), ...(openMeteo ? ['openmeteo'] : [])];
 async function wxpGeocode(query, hint = null) {
   const cc = wxpCc(config.location?.cc || hint), urls = wxpUrls(query, cc);
   let failed = null;
-  try { const hit = wxpFromOpenMeteo(await cached(`geo:om:${urls.openMeteo}`, 30 * 86400_000, () => getJSON(urls.openMeteo, { timeout: 10000 })), query); if (hit) return hit; } catch (e) { failed = e; }
-  if (urls.zippo) { try { const hit = wxpFromZippo(await cached(`geo:zp:${urls.zippo}`, 30 * 86400_000, () => getJSON(urls.zippo, { timeout: 10000 })), query); if (hit) return hit; } catch (e) { if (e.status !== 404) failed = e; } }
-  if (!query.postal && typeof placeSearch === 'function') {   // a town Open-Meteo didn't know: OpenStreetMap
-    try { const p = (await placeSearch(query.q))[0]; if (p && wxpCoordOk(p.lat, p.lon)) return { name: wxpName(p.name), lat: wxpR4(p.lat), lon: wxpR4(p.lon), cc: wxpCc(p.cc), postcode: null }; } catch (e) { failed = e; }
+  for (const way of wxpWays(query, urls)) {
+    try {
+      let hit = null;
+      if (way === 'nominatim' && typeof placeSearch === 'function') hit = wxpFromNominatim(await placeSearch(query.q), query);
+      else if (way === 'nominatim-postal' && typeof placeSearchPostal === 'function') hit = wxpFromNominatim(await placeSearchPostal(query.q, cc), query);
+      else if (way === 'zippo') hit = wxpFromZippo(await cached(`geo:zp:${urls.zippo}`, 30 * 86400_000, () => getJSON(urls.zippo, { timeout: 10000 })), query);
+      else if (way === 'openmeteo') hit = wxpFromOpenMeteo(await cached(`geo:om:${urls.openMeteo}`, 30 * 86400_000, () => getJSON(urls.openMeteo, { timeout: 10000 })), query);
+      if (hit) return hit;
+    } catch (e) { if (e.status !== 404) failed = e; }
   }
-  if (failed) throw Object.assign(new Error('The place lookup isn\'t answering right now - try again in a minute.'), { status: 502 });
+  if (failed) throw Object.assign(new Error('The place lookup isn\'t answering right now - try again in a minute.'), { status: failed.status === 429 ? 429 : 502 });
   return null;
 }
 
@@ -171,4 +189,4 @@ app.delete('/api/weather/places/:id', requireRole('admin'), (req, res) => {
   try { wxpSave(next); } catch (e) { return res.status(500).json({ error: String(e.message) }); }
   res.json({ ok: true, places: next });
 });
-if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchWxPlaces = { wxpQuery, wxpClean, wxpFromOpenMeteo, wxpFromZippo, wxpUrls, wxpAdd, wxpSymbol, wxpLongDays, wxpMergeDays, wxpLonger, wxpLongUrl, wxpGeocode, wxpCountryHint, WXP_MAX };
+if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchWxPlaces = { wxpQuery, wxpClean, wxpFromOpenMeteo, wxpFromZippo, wxpFromNominatim, wxpWays, wxpLongOn, wxpOpenMeteoOn, wxpUrls, wxpAdd, wxpSymbol, wxpLongDays, wxpMergeDays, wxpLonger, wxpLongUrl, wxpGeocode, wxpCountryHint, WXP_MAX };

@@ -4373,7 +4373,7 @@
 "Tap at least 3 corners.": "至少点按 3 个角。",
 "Tap both ends of a wall on the picture, then type how long it really is: the picture is scaled to match.": "在图片上点按一面墙的两端,再输入它的实际长度:图片会按比例缩放。",
 "Tap each corner of the room.": "依次点按房间的每个角。",
-"Tap for 48 hours and 14 days": "点按查看 48 小时和 14 天",
+"Tap for 48 hours and {n} days": "点按查看 48 小时和 {n} 天",
 "Tap if it isn't out after all": "如果其实没放出去，请点按",
 "Tap inside a room to add a roof window.": "点按房间内部以添加天窗。",
 "Tap inside a room.": "请点按房间内部。",

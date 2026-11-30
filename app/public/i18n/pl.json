@@ -4327,7 +4327,7 @@
 "Tap at least 3 corners.": "Stuknij co najmniej 3 narożniki.",
 "Tap both ends of a wall on the picture, then type how long it really is: the picture is scaled to match.": "Stuknij oba końce ściany na obrazie i wpisz jej prawdziwą długość: obraz zostanie przeskalowany.",
 "Tap each corner of the room.": "Stuknij każdy narożnik pokoju.",
-"Tap for 48 hours and 14 days": "Dotknij, by zobaczyć 48 godzin i 14 dni",
+"Tap for 48 hours and {n} days": "Dotknij, by zobaczyć 48 godzin i {n} dni",
 "Tap if it isn't out after all": "Stuknij, jeśli jednak nie wystawiono",
 "Tap inside a room to add a roof window.": "Stuknij wewnątrz pokoju, aby dodać okno dachowe.",
 "Tap inside a room.": "Stuknij wewnątrz pokoju.",

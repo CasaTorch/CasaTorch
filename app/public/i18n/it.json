@@ -4294,7 +4294,7 @@
 "Tap at least 3 corners.": "Tocca almeno 3 angoli.",
 "Tap both ends of a wall on the picture, then type how long it really is: the picture is scaled to match.": "Tocca le due estremità di una parete sull'immagine, poi digita quanto è lunga davvero: l'immagine viene scalata.",
 "Tap each corner of the room.": "Tocca ogni angolo della stanza.",
-"Tap for 48 hours and 14 days": "Tocca per 48 ore e 14 giorni",
+"Tap for 48 hours and {n} days": "Tocca per 48 ore e {n} giorni",
 "Tap if it isn't out after all": "Tocca se alla fine non è fuori",
 "Tap inside a room to add a roof window.": "Tocca dentro una stanza per aggiungere una finestra da tetto.",
 "Tap inside a room.": "Tocca dentro una stanza.",

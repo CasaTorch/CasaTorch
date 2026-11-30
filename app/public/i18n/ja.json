@@ -4373,7 +4373,7 @@
 "Tap at least 3 corners.": "角を3つ以上タップしてください。",
 "Tap both ends of a wall on the picture, then type how long it really is: the picture is scaled to match.": "画像上の壁の両端をタップし、実際の長さを入力すると画像の縮尺が合います。",
 "Tap each corner of the room.": "部屋の各角をタップします。",
-"Tap for 48 hours and 14 days": "タップで48時間と14日間",
+"Tap for 48 hours and {n} days": "タップで48時間と{n}日間",
 "Tap if it isn't out after all": "やはり出していなければタップ",
 "Tap inside a room to add a roof window.": "部屋の中をタップして天窓を追加します。",
 "Tap inside a room.": "部屋の中をタップしてください。",

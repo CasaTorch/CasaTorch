@@ -32,7 +32,7 @@ function weatherView(j, tz) {
     now: { temp: tempOut(d.air_temperature), symbol: nowSym, words: symbolWord(nowSym), wind: speedOut(d.wind_speed || 0), windMs: d.wind_speed ?? null, gustMs: d.wind_speed_of_gust ?? null, windDir: d.wind_from_direction ?? null, humidity: Math.round(d.relative_humidity || 0), cloud: d.cloud_area_fraction != null ? Math.round(d.cloud_area_fraction) : null, rainMm: now.data.next_1_hours?.details?.precipitation_amount ?? null },
     hours: ts.slice(0, 12).map((t) => ({ at: t.time, temp: tempOut(t.data.instant.details.air_temperature), symbol: t.data.next_1_hours?.summary?.symbol_code || null, rainMm: t.data.next_1_hours?.details?.precipitation_amount ?? null })),
     days: [...days.values()].slice(0, 7).map((x) => ({ date: x.date, hi: tempOut(x.hi), lo: tempOut(x.lo), rainMm: Math.round(x.rain * 10) / 10, symbol: mode(x.symbols) || null, words: symbolWord(mode(x.symbols)) })),
-    credit: 'Weather: MET Norway',
+    credit: 'Weather: MET Norway', forecastDays: typeof wxpLongOn === 'function' && wxpLongOn() ? 14 : 10,   // what the pop-out has (days 11-14 only when the owner turned them on: 20w-weather-places.js)
   };
 }
 async function weatherNow() {
@@ -94,7 +94,7 @@ function demoForecast(place) {
   const w = demoFixture('home')?.weather; if (!w) return { error: 'no demo weather' };
   const tz = houseTz(), h0 = Math.floor(Date.now() / 3600_000) * 3600_000, base = (w.days || [])[0] || { hi: 70, lo: 54 };
   const hourOf = (t) => Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(new Date(t)));
-  const days = Array.from({ length: 14 }, (_, i) => { const fx = w.days?.[i]; const date = new Date(Date.parse(`${(w.days?.[0]?.date || new Date().toISOString().slice(0, 10))}T12:00:00Z`) + i * 86400_000).toISOString().slice(0, 10);
+  const days = Array.from({ length: 10 }, (_, i) => { const fx = w.days?.[i]; const date = new Date(Date.parse(`${(w.days?.[0]?.date || new Date().toISOString().slice(0, 10))}T12:00:00Z`) + i * 86400_000).toISOString().slice(0, 10);
     const wet = i === 2 || i === 3, hi = fx?.hi ?? base.hi - (i % 3), lo = fx?.lo ?? base.lo - (i % 2);
     return { date, hi: wet ? hi - 6 : hi, lo: wet ? lo - 2 : lo, rainMm: wet ? (i === 2 ? 14.2 : 6.8) : i === 7 ? 0.8 : 0, pop: wet ? (i === 2 ? 90 : 70) : i === 7 ? 30 : 5, wind: wet ? 18 : 6 + (i % 4), uv: wet ? 1.5 : 4 + (i % 3), symbol: wet ? (i === 2 ? 'heavyrain' : 'rainshowers_day') : i === 7 ? 'lightrainshowers_day' : fx?.symbol || 'partlycloudy_day', words: wet ? (i === 2 ? 'Heavy rain' : 'Showers') : i === 7 ? 'Showers' : fx?.words || 'Partly cloudy' }; });
   const hours = Array.from({ length: 48 }, (_, k) => { const at = h0 + k * 3600_000, hr = hourOf(at), d = days[Math.min(9, Math.floor(k / 24))], day = hr >= 7 && hr < 19;

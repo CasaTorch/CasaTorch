@@ -45,7 +45,14 @@ async function placeSearch(q) {
   const j = await cached(`places:${key}`, 7 * 86400_000, async () => { await nominatimSlot(); return { list: await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&q=${encodeURIComponent(key)}`) }; });
   return (j.list || []).map(placeView);
 }
-if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchPlaces = { placeSearch, PLACE_CREDIT, PLACE_MIN, ispInfo };
+/** A postcode, by Nominatim's structured search (postalcode=, in the given country when known): the weather places. */
+async function placeSearchPostal(code, cc) {
+  const pc = String(code || '').trim().toUpperCase().replace(/\s+/g, ' ').slice(0, 12), c = /^[A-Z]{2}$/.test(String(cc || '')) ? String(cc).toLowerCase() : '';
+  if (!/^[A-Z0-9][A-Z0-9 -]{1,11}$/.test(pc)) return [];
+  const j = await cached(`places:pc:${c}:${pc}`, 30 * 86400_000, async () => { await nominatimSlot(); return { list: await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&addressdetails=1&postalcode=${encodeURIComponent(pc)}${c ? `&countrycodes=${c}` : ''}`) }; });
+  return (j.list || []).map(placeView);
+}
+if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchPlaces = { placeSearch, placeSearchPostal, PLACE_CREDIT, PLACE_MIN, ispInfo };
 app.get('/api/w/places', async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 120);
   if (q.length < PLACE_MIN) return res.json({ places: [], credit: PLACE_CREDIT });

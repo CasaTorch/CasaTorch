@@ -1,4 +1,4 @@
-/* Unit tests for the weather pop-out's extras (src/server/20w-weather-places.js): 14 days, and other places added by
+/* Unit tests for the weather pop-out's extras (src/server/20w-weather-places.js): days 11-14 (only when turned on), and other places added by
    postcode or town - checked, looked up on the server (Open-Meteo, then Zippopotam.us, then OpenStreetMap), at most 8.
    Run from test/unit.mjs (which loads server.js first). */
 import assert from 'node:assert/strict';
@@ -66,22 +66,30 @@ export default async function weatherPlacesTests(t) {
     assert.match(W.wxpLongUrl(48.85341234, 2.3488), /latitude=48\.8534&longitude=2\.3488&daily=/, 'only numbers go into the request');
   });
 
-  await t('weather: lookups go through the server - Open-Meteo first, then Zippopotam.us; the forecast falls back to 10 days when Open-Meteo is quiet', async () => {
+  await t('weather: lookups go through the server - OpenStreetMap first, then Zippopotam.us; never Open-Meteo unless the owner turns it on', async () => {
     const real = globalThis.fetch, asked = [];
     globalThis.fetch = async (u, o) => {
       const url = String(u); asked.push({ url, ua: o?.headers?.['User-Agent'] });
+      if (url.startsWith('https://nominatim.openstreetmap.org/')) return new Response(JSON.stringify([]), { status: 200 });
       if (url.startsWith('https://geocoding-api.open-meteo.com/')) return new Response(JSON.stringify({ results: [] }), { status: 200 });
       if (url.startsWith('https://api.zippopotam.us/us/94110')) return new Response(JSON.stringify({ 'post code': '94110', 'country abbreviation': 'US', places: [{ 'place name': 'San Francisco', 'state abbreviation': 'CA', latitude: '37.7485', longitude: '-122.4184' }] }), { status: 200 });
       if (url.startsWith('https://api.open-meteo.com/')) return new Response('busy', { status: 503 });
       return real(u, o);
     };
     try {
+      assert.equal(W.wxpLongOn(), false, 'days 11-14 are off unless turned on'); assert.equal(W.wxpOpenMeteoOn(), false);
       const hit = await W.wxpGeocode({ q: '94110', postal: true }, 'US');
       assert.equal(hit.name, 'San Francisco, CA, US');
-      assert.deepEqual(asked.map((a) => new URL(a.url).hostname), ['geocoding-api.open-meteo.com', 'api.zippopotam.us']);
+      assert.deepEqual(asked.map((a) => new URL(a.url).hostname), ['nominatim.openstreetmap.org', 'api.zippopotam.us']);
+      assert.match(asked[0].url, /postalcode=94110&countrycodes=us/);
       assert.ok(asked.every((a) => /^CasaTorch\//.test(a.ua)), 'CasaTorch says who it is');
       const f = { days: [{ date: '2026-12-01', hi: 1, lo: 0 }], credit: 'Weather: MET Norway' };
-      assert.equal(await W.wxpLonger(f, 37.75, -122.42), f, 'Open-Meteo not answering: the forecast as it was');
+      assert.equal(await W.wxpLonger(f, 37.75, -122.42), f, 'off: the forecast as it was, Open-Meteo never asked');
+      assert.ok(!asked.some((a) => /open-meteo/.test(a.url)), 'Open-Meteo is never asked by default');
+      assert.deepEqual(W.wxpWays({ q: 'Lyon', postal: false }, { zippo: null }, false), ['nominatim']);
+      assert.deepEqual(W.wxpWays({ q: '94110', postal: true }, { zippo: 'x' }, true), ['nominatim-postal', 'zippo', 'openmeteo'], 'turned on: Open-Meteo last');
+      assert.deepEqual(W.wxpFromNominatim([{ name: 'Lyon, Auvergne-Rhone-Alpes, FR', cc: 'FR', lat: 45.7578, lon: 4.832 }], { q: 'Lyon', postal: false }), { name: 'Lyon, Auvergne-Rhone-Alpes, FR', lat: 45.7578, lon: 4.832, cc: 'FR', postcode: null });
+      assert.equal(W.wxpFromNominatim([{ name: 'x', lat: 0, lon: 0 }], { q: 'Lyon', postal: false }), null, 'no made-up 0,0');
     } finally { globalThis.fetch = real; }
   });
 
@@ -90,7 +98,7 @@ export default async function weatherPlacesTests(t) {
     assert.match(s, /app\.post\('\/api\/weather\/places', requireRole\('admin'\)/); assert.match(s, /app\.delete\('\/api\/weather\/places\/:id', requireRole\('admin'\)/);
     assert.match(s, /overLimit\(`wxp:/, 'adding is rate limited');
     const rows = new Map(fs.readFileSync(new URL('../../tools/i18n-strings.tsv', import.meta.url), 'utf8').split('\n').slice(1).filter(Boolean).map((l) => { const c = l.split('\t'); return [c[0], c]; }));
-    for (const x of ['Weather: MET Norway, later days Open-Meteo', 'Up to {n} places - remove one first.', 'Nothing found for "{q}".', 'Type a postcode or a town, like 10001 or Lyon.', 'Tap for 48 hours and 14 days', 'Weather in other places', 'Postcode or town, like 10001 or Lyon']) {
+    for (const x of ['Weather: MET Norway, later days Open-Meteo', 'Up to {n} places - remove one first.', 'Nothing found for "{q}".', 'Type a postcode or a town, like 10001 or Lyon.', 'Tap for 48 hours and {n} days', 'Weather in other places', 'Postcode or town, like 10001 or Lyon']) {
       const r = rows.get(x); assert.ok(r, `not in i18n-strings.tsv: ${x}`); assert.equal(r.length, 14, x); assert.ok(r.every(Boolean), x);
     }
   });

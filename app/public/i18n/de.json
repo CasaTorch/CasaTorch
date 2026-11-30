@@ -4276,7 +4276,7 @@
 "Tap at least 3 corners.": "Tippe mindestens 3 Ecken an.",
 "Tap both ends of a wall on the picture, then type how long it really is: the picture is scaled to match.": "Tippe auf beide Enden einer Wand im Bild und gib ihre echte Länge ein: Das Bild wird passend skaliert.",
 "Tap each corner of the room.": "Tippe auf jede Ecke des Raums.",
-"Tap for 48 hours and 14 days": "Tippen für 48 Stunden und 14 Tage",
+"Tap for 48 hours and {n} days": "Tippen für 48 Stunden und {n} Tage",
 "Tap if it isn't out after all": "Tippen, falls sie doch nicht draußen ist",
 "Tap inside a room to add a roof window.": "Tippe in einen Raum, um ein Dachfenster hinzuzufügen.",
 "Tap inside a room.": "Tippe in einen Raum.",

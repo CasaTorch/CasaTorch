@@ -114,7 +114,7 @@ export default async function drawersTests(t) {
   });
   t('weather drawer: the demo forecast agrees with the sample "now" and has a rainy spell', () => {
     const f = F.demoForecast();
-    assert.equal(f.hours.length, 48); assert.equal(f.days.length, 14, 'two weeks (20w-weather-places.js)');
+    assert.equal(f.hours.length, 48); assert.equal(f.days.length, 10, 'MET Norway\'s ten days (days 11-14 only when the owner turns Open-Meteo on: 20w-weather-places.js)');
     assert.equal(f.hours[0].temp, f.now.temp, 'the chart starts where "now" is');
     assert.ok(f.days.some((d) => d.rainMm > 5) && f.days.every((d) => d.sunrise && d.sunset));
   });

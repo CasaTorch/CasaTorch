@@ -4354,7 +4354,7 @@
 "Tap at least 3 corners.": "En az 3 köşeye dokunun.",
 "Tap both ends of a wall on the picture, then type how long it really is: the picture is scaled to match.": "Resimde bir duvarın iki ucuna dokunun, sonra gerçek uzunluğunu yazın: resim buna göre ölçeklenir.",
 "Tap each corner of the room.": "Odanın her köşesine dokunun.",
-"Tap for 48 hours and 14 days": "48 saat ve 14 gün için dokunun",
+"Tap for 48 hours and {n} days": "48 saat ve {n} gün için dokunun",
 "Tap if it isn't out after all": "Aslında çıkarılmadıysa dokunun",
 "Tap inside a room to add a roof window.": "Çatı penceresi eklemek için bir odanın içine dokunun.",
 "Tap inside a room.": "Bir odanın içine dokunun.",

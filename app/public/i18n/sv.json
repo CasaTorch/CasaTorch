@@ -4307,7 +4307,7 @@
 "Tap at least 3 corners.": "Tryck på minst 3 hörn.",
 "Tap both ends of a wall on the picture, then type how long it really is: the picture is scaled to match.": "Tryck på båda ändarna av en vägg på bilden och skriv hur lång den verkligen är: bilden skalas om.",
 "Tap each corner of the room.": "Tryck på varje hörn av rummet.",
-"Tap for 48 hours and 14 days": "Tryck för 48 timmar och 14 dagar",
+"Tap for 48 hours and {n} days": "Tryck för 48 timmar och {n} dagar",
 "Tap if it isn't out after all": "Tryck om den ändå inte står ute",
 "Tap inside a room to add a roof window.": "Tryck inne i ett rum för att lägga till ett takfönster.",
 "Tap inside a room.": "Tryck inne i ett rum.",
