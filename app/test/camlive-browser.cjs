@@ -2,7 +2,7 @@
 /*
  * Live camera video, end to end, in Chromium: a CasaTorch with one Frigate camera (a stand-in Frigate with its
  * go2rtc, test/fake-frigate.mjs) and checks that the video really plays (its time moves on):
- *   - the Cameras page tile plays the camera's small stream (MSE over the WebSocket, through CasaTorch);
+ *   - the Cameras page tile plays the stream that fits its real pixels - a small tile the camera's small stream (MSE over the WebSocket, through CasaTorch);
  *   - the full view plays the main stream, with a LIVE badge;
  *   - without WebSockets it plays go2rtc's HLS (fed to MediaSource);
  *   - without MediaSource either, the MJPEG picture;
@@ -30,7 +30,7 @@ const { check, finish } = L.runner('live camera video');
     browser = await L.launchBrowser();
     const SHOTS = process.env.SHOTS || path.join(require('node:os').tmpdir(), 'casatorch-test-results'); fs.mkdirSync(SHOTS, { recursive: true });
     const open = async (init) => {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, locale: 'en-US' });
+      const ctx = await browser.newContext({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 1, locale: 'en-US' });   // a tile under 720 real pixels: the small stream
       await ctx.addInitScript(() => { try { localStorage.setItem('casatorch-tour', 'done'); } catch { /* none */ } });   // no welcome tour over the camera
       if (init) await ctx.addInitScript(init);
       const page = await ctx.newPage(); page.on('pageerror', (e) => console.log('  page error:', e.message));
@@ -48,9 +48,18 @@ const { check, finish } = L.runner('live camera video');
     const tileLive = await page.$('.cams .cam.cam-live');
     check('the tile plays live video', !!tileLive);
     if (tileLive) { const a = await advances(page, '.cams .cam .cam-video'); check('the tile\'s video time moves on', a.ok, JSON.stringify(a)); }
-    check('the tile asked for the small stream (living_sub) over the WebSocket', fr.seen.ws.some((w) => w.src === 'living_sub' && w.asked?.type === 'mse'), JSON.stringify(fr.seen.ws));
+    const px = await page.$eval('.cams .cam', (e) => e.getBoundingClientRect().width * devicePixelRatio), want = px < 720 ? 'living_sub' : 'living';
+    check(`the tile asked for the stream that fits its real pixels (${Math.round(px)} px: ${want}) over the WebSocket`, fr.seen.ws.some((w) => w.src === want && w.asked?.type === 'mse'), JSON.stringify(fr.seen.ws));
+    // a big tile (a Retina screen): the main stream
+    const ph = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, locale: 'en-US' });
+    await ph.addInitScript(() => { try { localStorage.setItem('casatorch-tour', 'done'); } catch { /* none */ } });
+    const pp = await ph.newPage(); const n0 = fr.seen.ws.length; await pp.goto(`${base}/#cameras`); await pp.waitForSelector('.cams .cam.cam-live', { timeout: 20000 }).catch(() => null);
+    const bpx = await pp.$eval('.cams .cam', (e) => e.getBoundingClientRect().width * devicePixelRatio).catch(() => 0);
+    check(`a big tile (${Math.round(bpx)} real px) asks for the main stream, never the small one stretched`, bpx >= 720 && fr.seen.ws.slice(n0).some((w) => w.src === 'living' && w.asked?.type === 'mse'), JSON.stringify(fr.seen.ws.slice(n0).map((w) => w.src)));
+    await ph.close();
+    for (let i = 0; i < 20 && fr.seen.open.living; i++) await page.waitForTimeout(150);
     const snapAsk = fr.seen.http.filter((x) => x.path === '/api/living/latest.jpg').map((x) => x.query);
-    check('tile pictures are made at the tile\'s real pixel size (Retina: h>=480), without boxes', snapAsk.some((q) => /h=(480|720|1080)/.test(q) && /bbox=0/.test(q)), snapAsk.join(' '));
+    check('tile pictures are made at the tile\'s real pixel size, without boxes', snapAsk.some((q) => /h=(480|720|1080)/.test(q) && /bbox=0/.test(q)), snapAsk.join(' '));
 
     // 2. full view (the camera's drawer, 06d-drawer.js): MSE, main stream
     await page.$eval('.cams .cam', (e) => e.click());
@@ -90,6 +99,11 @@ const { check, finish } = L.runner('live camera video');
     const r = await fetch(`${base}/api/camlive/camera%3Afrigate-living/hls/..%2F..%2Fconfig`); check('a made-up HLS path is refused', r.status === 404, `HTTP ${r.status}`);
     const r2 = await fetch(`${base}/api/camlive/camera%3Afrigate-living/mse`); check('the MSE address without a WebSocket upgrade answers 426', r2.status === 426, `HTTP ${r2.status}`);
   } catch (e) { console.log(log.slice(-2000)); throw e; }
-  finally { await browser?.close().catch(() => {}); child.kill('SIGTERM'); fr.close(); if (!process.env.KEEP_TEST_DATA) { fs.rmSync(data, { recursive: true, force: true }); fs.rmSync(fr.dir, { recursive: true, force: true }); } }
+  finally {
+    await browser?.close().catch(() => {});
+    const gone = child.exitCode != null ? null : new Promise((ok) => { child.once('exit', ok); setTimeout(ok, 5000); });
+    child.kill('SIGTERM'); fr.close(); await gone;   // the server may still be writing its data folder: let it stop first
+    if (!process.env.KEEP_TEST_DATA) for (const d of [data, fr.dir]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
   finish();
 })().catch((e) => finish(e));
