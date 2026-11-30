@@ -75,14 +75,13 @@ widget({ id: 'weather', title: 'Weather', icon: 'sun', cat: 'time', essential: t
     b.classList.add('wx-tile');   // read from across the room: a big temperature, the sky in words, high and low under it
     const parts = [el('div', { class: 'wx-now' }, el('span', { class: 'wx-ic', style: w <= 2 ? 'font-size:30px' : null }, wxIcon(wx.now.symbol)),
       el('div', { style: 'min-width:0' }, el('div', { class: 'big wx-temp', style: w <= 2 ? 'font-size:34px' : null }, `${wx.now.temp}°`),
-        w >= 3 ? el('div', { class: 'wx-cond ellipsis' }, wxWord(wx.now.words)) : null,
-        w >= 3 && today ? el('div', { class: 'wx-hl num' }, el('span', {}, `↑ ${today.hi}°`), el('span', {}, `↓ ${today.lo}°`)) : null,
+        w >= 3 ? el('div', { class: 'wx-cond ellipsis' }, wxWord(wx.now.words), today ? el('span', { class: 'wx-hl num' }, el('b', {}, `↑ ${today.hi}°`), ` ↓ ${today.lo}°`) : null) : null,
         w <= 4 && o.place && h >= 2 ? el('div', { class: 'tiny muted ellipsis' }, wx.place || '') : null),
       w >= 5 ? el('div', { class: 'wx-side' }, el('b', { class: 'ellipsis' }, wx.place || ''), o.details !== false ? [el('span', {}, `${T('Wind')} ${wx.now.wind ?? '-'} ${wx.units === 'C' ? 'km/h' : T('mph')}`), el('span', {}, `${T('Humidity')} ${wx.now.humidity ?? '-'}%`)] : null) : null)];
     if (o.hours !== false && h >= 3 && w >= 3) parts.push(el('div', { class: 'hours' }, (wx.hours || []).slice(0, Math.max(3, Math.floor(w * 1.1))).map((x) => el('div', {}, fmt(x.at, { hour: 'numeric' }), el('i', {}, wxIcon(x.symbol)), el('b', {}, `${x.temp}°`)))));
     const weekRoom = o.hours === false ? h >= 3 : (h >= 5 || (h >= 4 && w >= 4));
     if (o.week !== false && weekRoom) {
-      const days = (wx.days || []).slice(0, Math.min(7, fits(h - (o.hours === false ? 1 : 3), 32, 0) + 1));
+      const days = (wx.days || []).slice(0, Math.min(7, fits(h - (o.hours === false ? 1 : 3), 34, 0)));   // the bigger "now" takes a row's room
       const lo = Math.min(...days.map((d) => d.lo)), hi = Math.max(...days.map((d) => d.hi));
       parts.push(el('ul', { class: 'list days' }, days.map((d) => el('li', {}, el('b', {}, dayName(d.date)), el('span', {}, wxIcon(d.symbol)),
         w >= 5 ? el('div', { style: 'padding:0 12px;align-self:center' }, el('div', { class: 'temp-bar', style: `margin-left:${((d.lo - lo) / Math.max(1, hi - lo)) * 100}%;width:${((d.hi - d.lo) / Math.max(1, hi - lo)) * 100}%` })) : el('span', { class: 'muted small ellipsis' }, wxWord(d.words)),
