@@ -12,7 +12,10 @@
  * is up (a wall screen's kiosk browser can be told to allow sound from the start).
  * Everything here comes from /api/nudges/active, which every screen already asks (at once when something changes).
  * ====================================================================== */
-const ALM = { buf: {}, loading: {}, srcs: [], timers: [], hint: null, big: null, leak: null, awayOpen: false };
+const ALM = { buf: {}, loading: {}, srcs: [], timers: [], hint: null, big: null, leak: null, awayOpen: false, skew: 0 };
+/** Now on the box's clock (the alarms' times are the box's): a tablet whose own clock is minutes off still shows a big
+    alert for its 2 minutes and chimes on time on every screen. */
+const almNow = () => Date.now() + ALM.skew;
 
 /* ---- sound ---- */
 async function almCtx() {
@@ -53,7 +56,7 @@ async function almUnlock() {
   const ac = await almCtx(); if (!ac) return;
   ALM.hint?.remove(); ALM.hint = null;
   almBuffer(ac, 'pet'); almBuffer(ac, 'leak');
-  const now = Date.now();   // the play going on right now, from where it is
+  const now = almNow();   // the play going on right now, from where it is
   if (ALM.leak && !ALM.leak.quiet) { const t0 = Date.parse(ALM.leak.startedAt); for (const s of ALM.leak.chimeAt || []) { const off = (now - t0) / 1000 - s; if (off >= 0 && off < (ALM.leak.playFor || 30)) almPlay('leak', off); } }
 }
 ['pointerdown', 'keydown'].forEach((ev) => addEventListener(ev, (e) => { if (!e.target?.closest?.('.alm-soundhint') && (ALM.big || ALM.leak)) almUnlock(); }, { passive: true, capture: true }));
@@ -128,25 +131,25 @@ function almShowBig(a) {
   if (ALM.big?.key === a.key && document.getElementById('almflash')) return;
   almCloseBig();
   const until = Date.parse(a.until), t0 = Date.parse(a.startedAt);
-  if (!(until > Date.now())) return;
+  if (!(until > almNow())) return;
   ALM.big = a;
-  const left = el('span', { class: 'alm-left num' }), bar = el('div', { class: 'alm-timer', style: `animation-duration:${Math.max(1, (until - Date.now()) / 1000)}s` });
+  const left = el('span', { class: 'alm-left num' }), bar = el('div', { class: 'alm-timer', style: `animation-duration:${Math.max(1, (until - almNow()) / 1000)}s` });
   const btn = el('button', { type: 'button', class: 'btn primary alm-dismiss', onclick: (e) => { e.stopPropagation(); almDismiss('big'); } }, icon('check'), T('Dismiss'));
   const ov = el('div', { id: 'almflash', class: `alm-ov art-${a.art}`, role: 'alertdialog', 'aria-modal': 'true', 'aria-label': a.title, onclick: () => almDismiss('big') },
     el('div', { class: 'alm-card' }, el('div', { class: 'alm-pic' }, almArt(a.art)),
       el('div', { class: 'alm-kick' }, [a.test ? T('Try it') : T('Reminder'), a.time ? hm(a.time) : null].filter(Boolean).join(' · ')),
       el('h2', { class: 'alm-title' }, a.title), btn,
       el('div', { class: 'alm-foot' }, el('span', {}, T('A tap anywhere clears it on every screen')), left), bar));
-  const tick = () => { const s = Math.max(0, Math.round((until - Date.now()) / 1000)); left.textContent = T('closes in {t}', { t: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }); };
+  const tick = () => { const s = Math.max(0, Math.round((until - almNow()) / 1000)); left.textContent = T('closes in {t}', { t: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }); };
   tick(); ALM.timers.push(setInterval(tick, 1000));
   document.body.append(ov);
   try { btn.focus({ preventScroll: true }); } catch { /* fine */ }
   try { navigator.vibrate?.([200, 100, 200]); } catch { /* fine */ }
   for (const s of a.chimeAt || []) {   // only the chimes still to come
-    const wait = t0 + s * 1000 - Date.now();
+    const wait = t0 + s * 1000 - almNow();
     if (wait > -3000) ALM.timers.push(setTimeout(() => { if (ALM.big?.key === a.key && !ALM.leak) almPlay(a.sound); }, Math.max(0, wait)));
   }
-  ALM.timers.push(setTimeout(almCloseBig, until - Date.now()));
+  ALM.timers.push(setTimeout(almCloseBig, until - almNow()));
 }
 
 /* ---- the leak alarm on the screen ---- */
@@ -166,9 +169,9 @@ function almLeakSound(a) {
   ALM_LEAK.timers = []; almSilence();
   const t0 = Date.parse(a.startedAt), len = a.playFor || 30;
   for (const s of a.chimeAt || []) {
-    const from = t0 + s * 1000, wait = from - Date.now();
+    const from = t0 + s * 1000, wait = from - almNow();
     if (wait <= -len * 1000) continue;   // that play is over
-    ALM_LEAK.timers.push(setTimeout(() => { if (ALM.leak?.key === a.key) almPlay('leak', Math.max(0, (Date.now() - from) / 1000)); }, Math.max(0, wait)));
+    ALM_LEAK.timers.push(setTimeout(() => { if (ALM.leak?.key === a.key) almPlay('leak', Math.max(0, (almNow() - from) / 1000)); }, Math.max(0, wait)));
   }
 }
 function almShowLeak(a) {
@@ -196,6 +199,7 @@ function almShowLeak(a) {
 /** From nudgeCheck (37-nudges.js): what /api/nudges/active says is up right now. */
 function almSync(r) {
   if (!r) return;
+  const box = Date.parse(r.now); if (Number.isFinite(box)) ALM.skew = Math.abs(box - Date.now()) > 2000 ? box - Date.now() : 0;   // (a second or two is the trip itself)
   if (r.leak) almShowLeak(r.leak); else if (ALM.leak) almCloseLeak();
   if (r.big) almShowBig(r.big); else if (ALM.big) almCloseBig();
   ALM.away = r.away || null;

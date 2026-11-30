@@ -33,13 +33,11 @@ const BGA_HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const bgaDefaults = () => ({ speakers: [], volume: 0.5, leakQuiet: { on: false, from: '21:00', to: '08:00' } });
 const bga = { cfg: bgaDefaults(), away: { on: false }, big: null, leak: null, leakSeen: {}, demoAway: null };
 (function bgaLoad() {
-  try {
-    const d = JSON.parse(fs.readFileSync(BGA_FILE, 'utf8'));
-    bga.cfg = bgaCleanCfg(d.cfg || {}, bgaDefaults());
-    if (d.away && typeof d.away === 'object') bga.away = d.away;
-    if (d.leak && typeof d.leak === 'object' && typeof d.leak.key === 'string') bga.leak = d.leak;   // a leak alarm still up survives a restart
-    if (d.leakSeen && typeof d.leakSeen === 'object') bga.leakSeen = d.leakSeen;
-  } catch { /* first run */ }
+  let d; try { d = JSON.parse(fs.readFileSync(BGA_FILE, 'utf8')); } catch { return; /* first run, or unreadable: the defaults */ }
+  /* Each part checked on its own: a damaged file loses only what is damaged (an Away mode with a broken end time
+     used to stay on for good, keeping big alerts quiet; a leak alarm with broken sensors stopped the leak check). */
+  const s = bgaCleanState(d);
+  bga.cfg = s.cfg; bga.away = s.away; bga.leak = s.leak; bga.leakSeen = s.leakSeen;   // a leak alarm still up survives a restart
 })();
 const bgaSave = () => { try { fs.mkdirSync(DATA_DIR, { recursive: true }); writeFileSafe(BGA_FILE, JSON.stringify({ cfg: bga.cfg, away: bga.away, leak: bga.leak, leakSeen: bga.leakSeen }), 0o600); } catch (e) { console.warn('alarms: could not save', e.message); } };
 const bgaKey = () => crypto.randomBytes(6).toString('hex');
@@ -47,6 +45,27 @@ const bgaIso = (ms) => new Date(ms).toISOString();
 const bgaChanged = () => { if (typeof liveNudge === 'function') liveNudge(); };   // every screen looks again within a second
 
 /* ---- the rules (pure; test/alarms-unit.mjs) ---- */
+const bgaIsoOk = (v) => typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v));
+/** alarms.json as read from disk -> { cfg, away, leak, leakSeen }, every field checked; anything damaged is dropped. */
+function bgaCleanState(d) {
+  const x = d && typeof d === 'object' ? d : {};
+  let cfg; try { cfg = bgaCleanCfg(x.cfg || {}, bgaDefaults()); } catch { cfg = bgaDefaults(); }
+  const a = x.away && typeof x.away === 'object' ? x.away : {};
+  let away = { on: false };
+  if (a.on === true && ['home', 'time', 'never'].includes(a.until) && (a.until !== 'time' || bgaIsoOk(a.offAt))) {
+    away = { on: true, since: bgaIsoOk(a.since) ? a.since : null, until: a.until, offAt: a.until === 'time' ? a.offAt : null, by: typeof a.by === 'string' ? a.by.slice(0, 40) : null };
+  }
+  const l = x.leak && typeof x.leak === 'object' ? x.leak : null;
+  const sensors = Array.isArray(l?.sensors) ? l.sensors.filter((z) => z && typeof z.id === 'string' && z.id.length <= 200).slice(0, 10)
+    .map((z) => ({ id: z.id, name: String(typeof z.name === 'string' ? z.name : 'Leak sensor').slice(0, 60), since: bgaIsoOk(z.since) ? z.since : null })) : [];
+  const leak = l && /^[0-9a-f]{12}$/.test(String(l.key)) && sensors.length && bgaIsoOk(l.startedAt)
+    ? { key: l.key, sensors, startedAt: l.startedAt, chimeAt: Array.isArray(l.chimeAt) ? l.chimeAt.filter((n) => Number.isFinite(n) && n >= 0 && n <= 600).slice(0, 4) : [], playFor: LEAK_PLAY,
+      quiet: l.quiet === true, test: l.test === true, dismissedAt: bgaIsoOk(l.dismissedAt) ? l.dismissedAt : null, by: typeof l.by === 'string' ? l.by.slice(0, 40) : null }
+    : null;
+  const leakSeen = {};
+  if (x.leakSeen && typeof x.leakSeen === 'object' && !Array.isArray(x.leakSeen)) for (const [k, v] of Object.entries(x.leakSeen).slice(0, 200)) if (k.length <= 200 && bgaIsoOk(v)) leakSeen[k] = v;
+  return { cfg, away, leak, leakSeen };
+}
 /** The settings from a request body over the old ones. Throws a sentence for a person. */
 function bgaCleanCfg(b, old = bgaDefaults()) {
   const x = b && typeof b === 'object' ? b : {};
@@ -177,9 +196,19 @@ function bgaWav(s, rate = BGA_RATE) {
 }
 const BGA_WAV = { pet: null, leak: null };
 const bgaWavOf = (name) => (BGA_WAV[name] ||= bgaWav(name === 'leak' ? bgaLeakSamples() : bgaPetSamples()));   // made on first use
-/* The speakers fetch the sound themselves, without signing in: the address carries a keyed signature of the sound's
-   name instead (nothing else can be fetched that way, and the files say nothing about the house). */
-const bgaSig = (name) => crypto.createHmac('sha256', keyOf()).update(`alarm-sound:${name}`).digest('base64url').slice(0, 22);
+/* The speakers fetch the sound themselves, without signing in: the address carries a signature instead - an HMAC
+   (SHA-256, with a key of its own derived from this box's key) over the exact path of the file, /api/alarm-sound/
+   <name>.wav, 132 bits of it. It is checked in constant time; only the two sounds can be fetched that way (the sign-in
+   gate, 08-signin.js, opens nothing else), and the files are the same on every box, so they say nothing about the
+   house. */
+let bgaSigKey = null;
+const bgaSoundPath = (name) => `/api/alarm-sound/${name}.wav`;
+const bgaSig = (name) => {
+  bgaSigKey ||= crypto.createHmac('sha256', keyOf()).update('casatorch alarm-sound signing key v2').digest();
+  return crypto.createHmac('sha256', bgaSigKey).update(bgaSoundPath(name)).digest('base64url').slice(0, 22);
+};
+/** Does this file name carry the right signature? Constant time; the name must be one of the two sounds. */
+const bgaSigOk = (name, sig) => /^(pet|leak)$/.test(String(name)) && typeof sig === 'string' && sig.length === 22 && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(bgaSig(name)));
 function bgaSoundUrl(name) {
   const base = String(config.alarms?.soundBase || '').replace(/\/+$/, '');
   const ip = typeof lanAddress === 'function' ? lanAddress() : null;
@@ -317,6 +346,7 @@ function bgaView() {
     big: b ? { key: b.key, title: b.title, art: b.art, sound: b.sound, time: b.time, startedAt: b.startedAt, until: b.until, chimeAt: b.chimeAt, test: b.test } : null,
     leak: l ? { key: l.key, sensors: l.sensors, startedAt: l.startedAt, chimeAt: l.chimeAt, playFor: l.playFor, quiet: l.quiet, test: l.test } : null,
     away: bgaAwayView(),
+    now: nowIso(),   // the box's clock: a screen whose own clock is off still shows and chimes on time (37b-alarms.js)
   };
 }
 function bgaAwayView() {
@@ -335,8 +365,8 @@ setTimeout(() => { bgaLists(true).catch(() => {}); }, 8000).unref?.();
 /* ---- routes ---- */
 app.get('/api/alarm-sound/:file', (req, res) => {
   const m = /^(pet|leak)(?:-([A-Za-z0-9_-]{22}))?\.wav$/.exec(String(req.params.file));
-  if (!m) return res.status(404).end();
-  if (m[2] && !crypto.timingSafeEqual(Buffer.from(m[2]), Buffer.from(bgaSig(m[1])))) return res.status(404).end();
+  if (!m || req.path !== `/api/alarm-sound/${req.params.file}`) return res.status(404).end();   // exactly this path (Express also matches /API/... and a trailing /)
+  if (m[2] && !bgaSigOk(m[1], m[2])) return res.status(404).end();   // the same answer as a name that doesn't exist
   res.setHeader('Cache-Control', m[2] ? 'public, max-age=86400' : 'private, max-age=86400');
   res.type('audio/wav').send(bgaWavOf(m[1]));
 });
@@ -375,5 +405,5 @@ app.post('/api/alarms/leak/test', requireRole('admin'), (_req, res) => {
   bga.leak = a; bgaSave(); leakRaised(a);
   res.json({ ok: true, key: a.key });
 });
-if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchAlarms = { bga, bgaCleanCfg, bgaArtFor, bgaStart, bgaLive, bgaSilenced, bgaNextAt, bgaAwaySet, bgaArrivals, bgaAwayEnds, leakQuietNow, leakStep, leakNameOf,
+if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchAlarms = { bga, bgaCleanCfg, bgaCleanState, bgaSigOk, bgaSoundPath, bgaArtFor, bgaStart, bgaLive, bgaSilenced, bgaNextAt, bgaAwaySet, bgaArrivals, bgaAwayEnds, leakQuietNow, leakStep, leakNameOf,
   bgaPetSamples, bgaLeakSamples, bgaWav, bgaWavOf, bgaSig, bgaSoundUrl, bgaHaAllowed, bgaFire, bgaEnd, bgaView, leakCheck, leakDismiss, BGA_HOLD_SEC, BGA_PET_AT, LEAK_AT, LEAK_PLAY };

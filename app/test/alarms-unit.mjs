@@ -155,8 +155,30 @@ export default async function alarmsTests(t) {
       assert.equal((await fetch(`${B}/api/alarm-sound/pet-${'A'.repeat(22)}.wav`)).status, 404);
       assert.equal((await fetch(`${B}/api/alarm-sound/..%2Fconfig.json`)).status, 404);
       assert.equal((await fetch(`${B}/api/alarm-sound/doorbell.wav`)).status, 404);
+      // the signature is an HMAC over the exact path, with a key derived for this alone; the other sound's signature, a
+      // different case or a trailing slash serve nothing, and every refusal looks the same (no hint which part was wrong)
+      const asrc = fs.readFileSync(new URL('../src/server/78a-alarms.js', import.meta.url), 'utf8');
+      assert.match(asrc, /createHmac\('sha256', bgaSigKey\)\.update\(bgaSoundPath\(name\)\)/); assert.match(asrc, /timingSafeEqual/);
+      assert.equal(A.bgaSoundPath('leak'), '/api/alarm-sound/leak.wav');
+      assert.ok(A.bgaSigOk('pet', sig) && !A.bgaSigOk('leak', sig) && !A.bgaSigOk('doorbell', sig) && !A.bgaSigOk('pet', sig.slice(1)) && !A.bgaSigOk('pet', null));
+      const no = [`/api/alarm-sound/leak-${sig}.wav`, `/API/alarm-sound/pet-${sig}.wav`, `/api/alarm-sound/pet-${sig}.wav/`, `/api/alarm-sound/pet-${sig.toLowerCase()}.wav`];
+      for (const u of no) { const x = await fetch(B + u); assert.equal(x.status, 404, u); assert.equal(await x.text(), '', u); }
       const gate = fs.readFileSync(new URL('../src/server/08-signin.js', import.meta.url), 'utf8');
       assert.match(gate, /\/\^\\\/api\\\/alarm-sound\\\/\(pet\|leak\)-\[A-Za-z0-9_-\]\{22\}\\\.wav\$\//, 'only the signed form is open without signing in');
+    });
+    t('alarms: a damaged alarms.json loses only what is damaged - Away mode with a broken end time is off, not on for good', () => {
+      const x = A.bgaCleanState({ cfg: { volume: 7 }, away: { on: true, until: 'time', offAt: 'soon' }, leak: { key: 'abc', sensors: {} }, leakSeen: ['x'] });
+      assert.deepEqual(x.away, { on: false }); assert.equal(x.leak, null); assert.deepEqual(x.leakSeen, {}); assert.equal(x.cfg.volume, 0.5, 'bad settings: the defaults');
+      const ok = A.bgaCleanState({ away: { on: true, until: 'home', since: '2026-12-01T08:00:00.000Z' }, leak: { key: '0123456789ab', startedAt: '2026-12-01T08:00:00.000Z', sensors: [{ id: 'leak:ha:x', name: 'Sink', since: 'x' }, { id: 7 }], chimeAt: [0, 40, 'x', -1] }, leakSeen: { 'leak:ha:x': '2026-12-01T08:00:00.000Z', bad: 'never' } });
+      assert.equal(ok.away.on, true); assert.equal(ok.away.until, 'home');
+      assert.deepEqual(ok.leak.sensors, [{ id: 'leak:ha:x', name: 'Sink', since: null }]); assert.deepEqual(ok.leak.chimeAt, [0, 40]);
+      assert.deepEqual(Object.keys(ok.leakSeen), ['leak:ha:x']);
+    });
+    await t('alarms: every screen gets the box\'s clock, so a tablet whose own clock is off still shows a big alert on time', async () => {
+      const j = await (await fetch(`${B}/api/nudges/active`)).json();
+      assert.ok(Math.abs(Date.parse(j.now) - Date.now()) < 5000);
+      const cl = fs.readFileSync(new URL('../src/client/37b-alarms.js', import.meta.url), 'utf8');
+      assert.ok(!/Date\.now\(\)/.test(cl.replace(/const almNow = [^\n]+/, '').replace(/const box = [^\n]+/, '')), 'the alarms on screen use almNow(), never the tablet\'s own clock');
     });
     await t('alarms: the screens hear about a big alert, a leak and Away mode with the reminders they already ask for', async () => {
       const keepBig = A.bga.big; A.bga.big = null;
