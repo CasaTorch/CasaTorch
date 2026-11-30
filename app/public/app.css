@@ -1827,7 +1827,8 @@ button.tl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .alm-arts { display: grid; grid-template-columns: repeat(4, minmax(0, 72px)); gap: 8px; margin-top: 6px; }
 .alm-arts button { aspect-ratio: 1; padding: 6px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface); cursor: pointer; display: grid; place-items: center; }
 .alm-arts button.on { border-color: var(--accent); box-shadow: var(--ring); } .alm-arts .alm-art * { animation: none; }
-.pill.bigpill { background: color-mix(in srgb, var(--accent-2) 18%, transparent); color: var(--text); } .pill.bigpill svg { width: 11px; height: 11px; }
+.bigpill { color: var(--text); font-weight: 600; }
+.alm-set .check input { width: auto; flex: none; } .alm-set .check { align-items: flex-start; }
 .alm-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-4) var(--sp-6); }
 .alm-set h4 { margin: 0 0 4px; font-size: var(--fs-md); } .alm-spk { display: grid; gap: 2px; } .alm-set input[type=range] { flex: 1; min-width: 100px; accent-color: var(--accent); }
 .alm-set input[type=time] { width: auto; }

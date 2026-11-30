@@ -70,8 +70,7 @@ function nudgesFill(box, d, role, redraw) {
   } else {
     const today = new Set(d.today || []);
     box.replaceChildren(head, el('div', { class: 'nudgelist' }, d.list.map((n) => el('button', { class: `nudgerow${n.on ? '' : ' off'}`, disabled: canEdit ? null : true, onclick: () => nudgeEditor(n, d, redraw) },
-      nudgePic(n, 'sm'), el('div', { class: 'grow', style: 'min-width:0' }, el('b', { class: 'ellipsis', style: 'display:block' }, n.title), el('span', { class: 'small muted' }, n.on ? nudgeWhen(n) : T('Off'))),
-      n.big ? el('span', { class: 'pill bigpill', title: T('Big alert on every screen') }, icon('expand', 12), T('Big')) : null,
+      nudgePic(n, 'sm'), el('div', { class: 'grow', style: 'min-width:0' }, el('b', { class: 'ellipsis', style: 'display:block' }, n.title), el('span', { class: 'small muted' }, n.on ? nudgeWhen(n) : T('Off'), n.on && n.big ? el('span', { class: 'bigpill', title: T('Big alert on every screen') }, ' · ', T('Big alert')) : null)),
       today.has(n.id) && n.on ? el('span', { class: 'pill good' }, T('Today')) : null,
       n.push ? el('span', { class: 'tiny muted', title: T('Sent to phones') }, icon('send')) : null))));
   }
