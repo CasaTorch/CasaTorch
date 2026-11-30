@@ -12,7 +12,7 @@ on:
 permissions: { contents: read }
 env:
   # The Node.js used to build (the installers bundle deploy/packaging/fetch-node.sh's pinned version).
-  NODE_VERSION: v22.23.4
+  NODE_VERSION: v22.23.5
   CASATORCH_VERSION: ${{ startsWith(github.ref_name, 'v') && github.ref_name || 'v0.0.0' }}
 jobs:
   image:

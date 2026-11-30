@@ -7,7 +7,7 @@
 # app/Dockerfile and ha-addon/. NODE_VERSION (vX.Y.Z) overrides it.
 set -euo pipefail
 PLAT=$1 OUT=$2
-VER=${NODE_VERSION:-v22.23.4}   # 2026-10-21 security release
+VER=${NODE_VERSION:-v22.23.5}   # 2026-11-11 security release (http2, tls)
 [[ "$VER" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "fetch-node.sh: bad version $VER" >&2; exit 1; }
 case "$PLAT" in win-x64) FILE=win-x64/node.exe ;; *) FILE=node-$VER-$PLAT.tar.xz ;; esac
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
