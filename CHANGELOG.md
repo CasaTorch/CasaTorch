@@ -6,6 +6,50 @@ What changed in each CasaTorch version. The illustrated version, with links into
 
 ## Unreleased
 
+### Big alerts, Away mode and leaks
+- **Big alerts.** Any reminder can now take over every screen when it's due - "Feed the dog" at 5 PM, "Morning meds" at
+  8 AM. It shows full screen with a friendly moving picture (a pet bowl filling up, an egg in a pan, a pill and a glass
+  of water, or a swinging bell) and plays its chime for 2 minutes, or until someone taps it. One tap clears it on every
+  screen. Turn it on in the reminder with "Big alert on every screen".
+- **A pet chime.** A new reminder sound: three soft rising notes. On a big alert it plays 5 seconds, pauses 5 seconds and
+  plays 5 more - the same every time, so a pet can learn what it means.
+- **Smart speakers.** Big alerts can also play on speakers you pick in Home Assistant (Reminders › Big alerts & leaks).
+  CasaTorch sets the volume you chose for the chime and puts each speaker back to its own volume afterwards.
+- **Away mode.** A big switch on Home for when nobody is there to hear an alert. While it's on, the big alerts you
+  marked "Keep quiet in Away mode" don't show, chime, play on speakers or reach phones. It can turn itself off at a time
+  or when someone comes home (with Home Assistant), or stay on until you turn it off.
+- **Water leaks take over every screen.** When any leak sensor finds water (Home Assistant, Meraki, Shelly Flood or
+  YoLink), every screen shows "Water detected" with the sensor's name until someone taps Dismiss, with its own sound -
+  30 seconds, 10 seconds of quiet, 30 more - on your speakers too. It's the same water leak alert as before, so phones
+  get one push, not two, and Dismiss counts as "Got it". Away mode never quiets it. If you like, quiet hours can keep
+  just its sound off at night (off unless you turn them on). A leak sensor reported by Home Assistant now shows within
+  seconds instead of within a minute.
+- **Bin night on Home.** The evening before pickup, a banner with your bins rocking gently says what to take out. Tap
+  "Bins are out" and it's done on every screen.
+
+### Weather and sports
+- **A weather card you can read from across the room**: a bigger temperature, the sky in words, today's high and low,
+  and wind and humidity on their own lines.
+- **14 days.** Tap the weather for now in detail, the next 48 hours and now 14 days. The days after MET Norway's ten
+  come from Open-Meteo and are marked.
+- **Weather in other places.** Add up to 8 places by postcode or town name - "10001", "SW1A 1AA", "75008" or "Lyon" -
+  and switch between them in the weather pop-out. CasaTorch looks each place up itself and fetches its forecast at most
+  every 30 minutes. Admins add and remove places.
+- **Team pages.** Tap any team in the standings for its page: record, standing and where it plays, its whole season
+  with scores and what's next with the time and channel, and its latest headlines.
+- **AP Top 25.** The Scores pop-out has an AP Top 25 tab for college football and men's college basketball, with each
+  team's movement, record and votes. Tap a team for its page.
+
+### Fewer false alarms
+- **Hold - I took it offline.** Switched a camera, device or access point off on purpose? An admin can put it on hold
+  from its alert, its device sheet or the Alerts page. While it's on hold there are no offline alerts for it, it isn't
+  counted as down, and it shows "On hold". The hold ends by itself as soon as it's back (or after a day, a week or a
+  month, if you chose that). Safety alerts - water, smoke, gas, temperature, doors and locks - are never held.
+- **A low battery is one alert.** A battery hovering around the line no longer opens and closes alerts again and again:
+  it stays low until it's 5 points above your limit.
+- **Network gear waits 5 minutes** before it counts as offline, so a router or access point restarting isn't news.
+  Change it in Settings › Alerts.
+
 ### Safety and privacy
 - **Scenes, scripts and groups follow the safety rule by what they do, not just their names.** CasaTorch now looks at
   what each Home Assistant scene, script and switch group touches. One that can unlock a door, open a garage door or
