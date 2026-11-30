@@ -72,9 +72,13 @@ widget({ id: 'weather', title: 'Weather', icon: 'sun', cat: 'time', essential: t
     const wx = o.place?.lat != null ? await wget(`/api/w/weather?lat=${o.place.lat}&lon=${o.place.lon}&name=${encodeURIComponent(o.place.name || '')}`, 15 * 60_000).catch((err) => ({ error: err.message })) : ctx.data.home?.weather;
     if (!wx || wx.error || !wx.now) return b.replaceChildren(empty(wx?.error ? T('Weather is not loading right now.') : T('Add your town in Settings to see the weather.')));
     const today = wx.days?.[0];
+    b.classList.add('wx-tile');   // read from across the room: a big temperature, the sky in words, high and low under it
     const parts = [el('div', { class: 'wx-now' }, el('span', { class: 'wx-ic', style: w <= 2 ? 'font-size:30px' : null }, wxIcon(wx.now.symbol)),
-      el('div', { style: 'min-width:0' }, el('div', { class: 'big', style: w <= 2 ? 'font-size:34px' : null }, `${wx.now.temp}°`), w >= 3 ? el('div', { class: 'muted small ellipsis' }, `${wxWord(wx.now.words)}${today ? ` · ${T('H {hi}° L {lo}°', { hi: today.hi, lo: today.lo })}` : ''}`) : null, w <= 4 && o.place && h >= 2 ? el('div', { class: 'tiny muted ellipsis' }, wx.place || '') : null),
-      w >= 5 ? el('div', { class: 'small muted', style: 'margin-left:auto;text-align:right' }, wx.place || '', o.details !== false ? [el('br'), `${T('Wind')} ${wx.now.wind ?? '-'} ${wx.units === 'C' ? 'km/h' : T('mph')} · ${wx.now.humidity ?? '-'}%`] : null) : null)];
+      el('div', { style: 'min-width:0' }, el('div', { class: 'big wx-temp', style: w <= 2 ? 'font-size:34px' : null }, `${wx.now.temp}°`),
+        w >= 3 ? el('div', { class: 'wx-cond ellipsis' }, wxWord(wx.now.words)) : null,
+        w >= 3 && today ? el('div', { class: 'wx-hl num' }, el('span', {}, `↑ ${today.hi}°`), el('span', {}, `↓ ${today.lo}°`)) : null,
+        w <= 4 && o.place && h >= 2 ? el('div', { class: 'tiny muted ellipsis' }, wx.place || '') : null),
+      w >= 5 ? el('div', { class: 'wx-side' }, el('b', { class: 'ellipsis' }, wx.place || ''), o.details !== false ? [el('span', {}, `${T('Wind')} ${wx.now.wind ?? '-'} ${wx.units === 'C' ? 'km/h' : T('mph')}`), el('span', {}, `${T('Humidity')} ${wx.now.humidity ?? '-'}%`)] : null) : null)];
     if (o.hours !== false && h >= 3 && w >= 3) parts.push(el('div', { class: 'hours' }, (wx.hours || []).slice(0, Math.max(3, Math.floor(w * 1.1))).map((x) => el('div', {}, fmt(x.at, { hour: 'numeric' }), el('i', {}, wxIcon(x.symbol)), el('b', {}, `${x.temp}°`)))));
     const weekRoom = o.hours === false ? h >= 3 : (h >= 5 || (h >= 4 && w >= 4));
     if (o.week !== false && weekRoom) {
@@ -84,7 +88,7 @@ widget({ id: 'weather', title: 'Weather', icon: 'sun', cat: 'time', essential: t
         w >= 5 ? el('div', { style: 'padding:0 12px;align-self:center' }, el('div', { class: 'temp-bar', style: `margin-left:${((d.lo - lo) / Math.max(1, hi - lo)) * 100}%;width:${((d.hi - d.lo) / Math.max(1, hi - lo)) * 100}%` })) : el('span', { class: 'muted small ellipsis' }, wxWord(d.words)),
         el('span', { class: 'num' }, `${d.hi}° `, el('span', { class: 'muted' }, `${d.lo}°`))))));
     }
-    if (h >= 4) parts.push(el('div', { class: 'tiny faint', style: 'margin-top:auto' }, wx.credit ? T(wx.credit) : ''));
+    if (h >= 4) parts.push(el('div', { class: 'wx-foot tiny faint' }, el('span', {}, wx.credit ? T(wx.credit) : ''), w >= 4 ? el('span', { class: 'wx-more' }, T('Tap for 48 hours and 14 days')) : null));
     b.replaceChildren(...parts);
   } });
 

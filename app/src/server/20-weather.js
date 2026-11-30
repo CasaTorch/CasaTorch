@@ -94,7 +94,7 @@ function demoForecast(place) {
   const w = demoFixture('home')?.weather; if (!w) return { error: 'no demo weather' };
   const tz = houseTz(), h0 = Math.floor(Date.now() / 3600_000) * 3600_000, base = (w.days || [])[0] || { hi: 70, lo: 54 };
   const hourOf = (t) => Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(new Date(t)));
-  const days = Array.from({ length: 10 }, (_, i) => { const fx = w.days?.[i]; const date = new Date(Date.parse(`${(w.days?.[0]?.date || new Date().toISOString().slice(0, 10))}T12:00:00Z`) + i * 86400_000).toISOString().slice(0, 10);
+  const days = Array.from({ length: 14 }, (_, i) => { const fx = w.days?.[i]; const date = new Date(Date.parse(`${(w.days?.[0]?.date || new Date().toISOString().slice(0, 10))}T12:00:00Z`) + i * 86400_000).toISOString().slice(0, 10);
     const wet = i === 2 || i === 3, hi = fx?.hi ?? base.hi - (i % 3), lo = fx?.lo ?? base.lo - (i % 2);
     return { date, hi: wet ? hi - 6 : hi, lo: wet ? lo - 2 : lo, rainMm: wet ? (i === 2 ? 14.2 : 6.8) : i === 7 ? 0.8 : 0, pop: wet ? (i === 2 ? 90 : 70) : i === 7 ? 30 : 5, wind: wet ? 18 : 6 + (i % 4), uv: wet ? 1.5 : 4 + (i % 3), symbol: wet ? (i === 2 ? 'heavyrain' : 'rainshowers_day') : i === 7 ? 'lightrainshowers_day' : fx?.symbol || 'partlycloudy_day', words: wet ? (i === 2 ? 'Heavy rain' : 'Showers') : i === 7 ? 'Showers' : fx?.words || 'Partly cloudy' }; });
   const hours = Array.from({ length: 48 }, (_, k) => { const at = h0 + k * 3600_000, hr = hourOf(at), d = days[Math.min(9, Math.floor(k / 24))], day = hr >= 7 && hr < 19;
@@ -114,7 +114,7 @@ app.get('/api/w/forecast', async (req, res) => {
   if (q && typeof W_LIMIT === 'function' && W_LIMIT(req)) return res.status(429).json({ error: 'slow down' });
   const lat = loc.lat.toFixed(4), lon = loc.lon.toFixed(4);
   try { const f = await cached(`forecast:${lat},${lon}`, 30 * 60_000, async () => forecastView(await getJSON(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat}&lon=${lon}`), houseTz(), loc.name));
-    res.json(forecastSun(f, Number(lat), Number(lon))); }
+    res.json(forecastSun(typeof wxpLonger === 'function' ? await wxpLonger(f, Number(lat), Number(lon)) : f, Number(lat), Number(lon))); }   // days 11-14 (20w-weather-places.js)
   catch (err) { res.status(502).json({ error: String(err.message) }); }
 });
 if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchForecast = { forecastView, demoForecast };

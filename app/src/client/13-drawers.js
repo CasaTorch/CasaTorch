@@ -55,13 +55,47 @@ function drChart({ xs, lines = [], bars = null, height = 170, xLabel = (ms) => f
 
 /* ---- Weather: now in detail, 48 hours, 10 days, rain, wind, UV, sunrise and sunset, the radar ---- */
 const wxQuery = (o) => (o.place?.lat != null ? `?lat=${o.place.lat}&lon=${o.place.lon}&name=${encodeURIComponent(o.place.name || '')}` : '');
+/* Other places (20w-weather-places.js): chips along the top - the tile's own place first, then the household's list. */
+function wxPlaceChips(f, a, dr) {
+  const list = f.places?.places || [], here = optsOf(a.t).place;
+  if (!list.length && !f.places?.canEdit) return null;
+  const chip = (key, label, on, go) => el('button', { type: 'button', class: `chip${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: go }, label);
+  return el('div', { class: 'chips wx-places', role: 'group', 'aria-label': T('Places') },
+    chip('home', here?.name || T('Home'), !a._wx, () => { a._wx = null; dr.refresh(); }),
+    list.map((p) => chip(p.id, p.name.split(',')[0], a._wx?.id === p.id, () => { a._wx = p; dr.refresh(); })),
+    f.places?.canEdit ? el('button', { type: 'button', class: 'chip wx-add', onclick: () => wxPlacesSheet(f.places, () => { WCACHE.delete('/api/weather/places'); dr.refresh(); }) }, icon(list.length ? 'edit' : 'plus', 13), list.length ? T('Places') : T('Add a place')) : null);
+}
+/** Admins: add a place by postcode or town (looked up by CasaTorch itself), or remove one. Up to 8. */
+function wxPlacesSheet(d, done) {
+  let list = [...(d.places || [])];
+  const msg = el('p', { class: 'small', style: 'min-height:1.2em;margin:6px 0 0' });
+  const q = el('input', { type: 'text', maxlength: 60, placeholder: T('Postcode or town, like 10001 or Lyon'), 'aria-label': T('Postcode or town'), autocomplete: 'off' });
+  const rows = el('div', { class: 'dr-list' });
+  const draw = () => rows.replaceChildren(...(list.length ? list.map((p) => el('div', { class: 'dr-row' }, icon('sun', 16), el('span', { class: 'grow ellipsis' }, p.name),
+    el('button', { type: 'button', class: 'btn small ghost', 'aria-label': T('Remove {name}', { name: p.name }), onclick: async () => { try { list = (await api(`/api/weather/places/${encodeURIComponent(p.id)}`, { method: 'DELETE' })).places; draw(); done(); } catch (e) { toast(e.message); } } }, icon('x', 14), T('Remove')))) : [el('p', { class: 'small muted', style: 'margin:0' }, T('No other places yet.'))]));
+  const add = el('button', { type: 'submit', class: 'btn primary' }, icon('plus', 14), T('Add'));
+  const form = el('form', { class: 'row', style: 'gap:8px', onsubmit: async (e) => {
+    e.preventDefault(); msg.textContent = ''; msg.style.color = '';
+    if (list.length >= (d.max || 8)) { msg.textContent = T('Up to {n} places - remove one first.', { n: d.max || 8 }); return; }
+    add.disabled = true;
+    try { const r = await post('/api/weather/places', { q: q.value }); list = r.places; q.value = ''; draw(); done(); msg.textContent = T('Added {name}', { name: r.place.name }); msg.style.color = 'var(--good)'; }
+    catch (err) { msg.textContent = err.message; msg.style.color = 'var(--bad)'; }
+    add.disabled = false;
+  } }, el('div', { class: 'grow' }, q), add);
+  draw();
+  modal(el('div', {}, el('p', { class: 'small muted', style: 'margin-top:0' }, T('Up to {n} other places, on every screen - by postcode or town name.', { n: d.max || 8 })), form, msg, rows), { title: T('Weather in other places') });
+  setTimeout(() => q.focus(), 30);
+}
 tileDrawer('weather', {
   doc: 'page.home',
   source: (f) => (f?.credit ? T(f.credit) : ''), updated: (f) => f?.updated,
   sub: (f) => f?.place || '',
-  load: (a) => Promise.all([wget(`/api/w/forecast${wxQuery(optsOf(a.t))}`, 15 * 60_000), optsOf(a.t).place ? null : wget('/api/w/sun', 20 * 60_000).catch(() => null)]).then(([f, sun]) => ({ ...f, sun })),
+  load: (a) => { const o = a._wx ? { place: a._wx } : optsOf(a.t);
+    return Promise.all([wget(`/api/w/forecast${wxQuery(o)}`, 15 * 60_000), o.place ? null : wget('/api/w/sun', 20 * 60_000).catch(() => null), wget('/api/weather/places', 60_000).catch(() => null)]).then(([f, sun, places]) => ({ ...f, sun, places })); },
   actions: () => [typeof radarFull === 'function' ? el('button', { class: 'btn small', onclick: () => radarFull({}) }, icon('drop', 14), el('span', { class: 'hide-phone' }, T('Rain radar'))) : null],
-  render(b, f) {
+  render(b, f, a, dr) {
+    const chips = f ? wxPlaceChips(f, a, dr) : null;
+    if (chips) b.append(chips);
     if (!f || f.error || !f.now) return b.append(drEmpty(f?.error ? T(f.error) : T('Weather is not loading right now.')));
     const u = f.units, wu = f.windUnit === 'km/h' ? 'km/h' : T('mph'), today = f.days?.[0];
     const hours = f.hours || [], xs = hours.map((h) => Date.parse(h.at));
@@ -79,7 +113,7 @@ tileDrawer('weather', {
         el('div', { class: 'dr-hours' }, hours.slice(0, 48).map((h) => el('div', { class: 'dr-hour' }, el('span', { class: 'tiny muted' }, fmt(h.at, { hour: 'numeric' })), el('i', {}, wxIcon(h.symbol)), el('b', {}, `${h.temp}°`), el('span', { class: 'tiny dr-pop' }, h.pop != null && h.pop >= 10 ? `${h.pop}%` : h.rainMm ? drRain(h.rainMm, u) : ''))))) : null,
       hours.some((h) => h.wind != null) ? drSection(T('Wind'), drChart({ xs, height: 120, lines: [{ v: hours.map((h) => h.wind), fmt: (v) => `${Math.round(v)} ${wu}`, label: T('Wind') }, { v: hours.map((h) => h.gust), cls: 'ln-dash', fmt: (v) => `${Math.round(v)} ${wu}`, label: T('Gusts') }], label: T('Wind and gusts, the next 48 hours') })) : null,
       hours.some((h) => h.uv > 0) ? drSection(T('UV index'), drChart({ xs, height: 100, lines: [{ v: hours.map((h) => h.uv), cls: 'ln-uv', fmt: (v) => (Math.round(v * 10) / 10).toString(), label: T('UV index') }], label: T('UV index, the next 48 hours') })) : null,
-      f.days?.length ? drSection(T('{n} days', { n: f.days.length }), drDays(f.days, u)) : null,
+      f.days?.length ? drSection(T('{n} days', { n: f.days.length }), drDays(f.days, u), f.days.some((d) => d.long) ? el('p', { class: 'tiny muted', style: 'margin:6px 0 0' }, T('The last days come from Open-Meteo, a longer-range forecast.')) : null) : null,
       f.sun && !f.sun.error ? drSection(T('Sun'), drFacts([[T('Sunrise'), f.sun.sunrise ? fmtTime(f.sun.sunrise) : null], [T('Sunset'), f.sun.sunset ? fmtTime(f.sun.sunset) : null], [T('Daylight'), f.sun.dayMs != null ? T('{h} h {m} min', { h: Math.floor(f.sun.dayMs / 3600_000), m: Math.round((f.sun.dayMs % 3600_000) / 60_000) }) : null], [T('Moon'), f.sun.moon ? `${f.sun.moon.name} · ${f.sun.moon.illumination}%` : null]])) : null);
   },
 });

@@ -1209,6 +1209,7 @@ await (await import('./drawers-unit.mjs')).default(t);   // tap any tile for mor
 await (await import('./alert-rules-unit.mjs')).default(t);   // alert rules: the one decision per alert and phone, quiet hours, presence, overrides, safety floor, flap damping (alert-rules-unit.mjs)
 await (await import('./alert-noise-unit.mjs')).default(t);
 await (await import('./alarms-unit.mjs')).default(t);   // big alerts, Away mode and the leak alarm: the pet chime's timing, speakers only, quiet hours, one alert not two (alarms-unit.mjs)
+await (await import('./weather-places-unit.mjs')).default(t);   // the weather pop-out: 14 days, places by postcode or town, checked lookups (weather-places-unit.mjs)
 await (await import('./longrun-unit.mjs')).default(t);   // long-running installs: bounded memory, stalled screens, quiet cameras, a flat heap (longrun-unit.mjs)
 await (await import('./net-unit.mjs')).default(t);   // slow and flaky networks: time limits, retries, one request for many, last answers, the browser's copy; content-named files (net-unit.mjs)
 await (await import('./network-unit.mjs')).default(t);   // the Network page: polite Meraki client (pages, 429, retries), the model, the map, network tests (network-unit.mjs)
