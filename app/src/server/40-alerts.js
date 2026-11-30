@@ -48,7 +48,7 @@ async function alertConditions() {
     if (d.area) alertDevNote(d.id, { room: d.area, name: d.name });
     if (d.water && cfg('leak').on) add(`leak:${d.id}`, { severity: 'critical', title: `Water detected: ${d.name}`, source: d.provider });
     if (d.smoke && cfg('smoke').on) add(`smoke:${d.id}`, { severity: 'critical', title: `Smoke alarm: ${d.name}`, source: d.provider });
-    if (d.battery != null && d.battery <= cfg('battery').pct && cfg('battery').on && !/phone|ipad|tablet|laptop|macbook|watch|car\b|_car_|vehicle|tesla|\bev\b|ups/i.test(`${d.id} ${d.name}`)) add(`battery:${d.id}`, { severity: 'notice', title: `Low battery (${d.battery}%): ${d.name}`, name: d.name, source: d.provider });
+    if (d.battery != null && batteryLow(d.battery, cfg('battery').pct, !!(alerts.open[`battery:${d.id}`] || alerts.pending?.[`battery:${d.id}`])) && cfg('battery').on && !/phone|ipad|tablet|laptop|macbook|watch|car\b|_car_|vehicle|tesla|\bev\b|ups/i.test(`${d.id} ${d.name}`)) add(`battery:${d.id}`, { severity: 'notice', title: `Low battery (${d.battery}%): ${d.name}`, name: d.name, source: d.provider });
     // "Not responding": every device CasaTorch reaches itself, but from Home Assistant only the ones that
     // matter (cameras, locks, thermostats, leak and smoke sensors) - a big Home Assistant always has some
     // unplugged gadget, and that must not bury the real alerts. Cameras are their own type (Security).

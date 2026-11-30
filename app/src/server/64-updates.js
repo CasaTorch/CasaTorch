@@ -15,7 +15,11 @@ function isNewer(a, b) {   // is version a newer than b?
   return false;
 }
 const AUTO_INSTALLS = new Set(['deb', 'pi-image']);
-const updatePrefs = () => ({ check: config.updates?.check !== false, auto: AUTO_INSTALLS.has(INSTALL) && config.updates?.auto !== false });
+/* Nightly automatic updates are ON unless someone turned them off - on the installs that can do it safely (the .deb and
+   the Raspberry Pi image: casatorch-update checks the release's signature, keeps the old version aside, waits for the new
+   one to answer /api/health and puts the old one back if it doesn't). Docker, the Home Assistant add-on, Windows and
+   macOS update the way their platform does (HOW_TO_UPDATE). Pure. */
+const updatePrefs = (install = INSTALL, u = config.updates) => ({ check: u?.check !== false, auto: AUTO_INSTALLS.has(install) && u?.auto !== false });
 async function checkUpdates() {
   if (isDemo() || !updatePrefs().check) return upd;
   try {
@@ -50,6 +54,7 @@ function updateView() {
   };
 }
 app.get('/api/updates', (_req, res) => res.json(updateView()));
+if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchUpdates = { updatePrefs, AUTO_INSTALLS, isNewer, HOW_TO_UPDATE };
 app.post('/api/updates', requireRole('admin'), express.json(), async (req, res) => {
   const b = req.body || {};
   if ('check' in b || 'auto' in b) {

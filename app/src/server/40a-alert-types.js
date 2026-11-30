@@ -33,7 +33,7 @@ const ALERT_TYPES = Object.freeze([
   { id: 'internet', group: 'network', label: 'Internet down', desc: 'Your home loses the internet.', re: /^internet(:|$)/, on: true, level: 'critical', nums: [tMin(5, 1, 60)] },
   { id: 'newdev', group: 'network', label: 'New device on the network', desc: 'A device CasaTorch hasn\'t seen joins your network.', re: /^newdev:/, on: false, level: 'notice' },
   { id: 'apptest', group: 'network', label: 'Apps slow or down', desc: 'An app or website you test is slow or not answering.', re: /^apptest:/, on: true, level: 'warning', pro: true },
-  { id: 'netgear', group: 'network', label: 'Network gear offline', desc: 'A router, switch or access point drops off.', re: /^(netdev|netsrc):/, on: true, level: 'warning', pro: true },
+  { id: 'netgear', group: 'network', label: 'Network gear offline', desc: 'A router, switch or access point drops off.', re: /^(netdev|netsrc):/, on: true, level: 'warning', pro: true, nums: [tMin(5)] },   // a reboot takes a few minutes: not news
   { id: 'servers', group: 'network', label: 'Your servers', desc: 'A server you watch is down, or its certificate is expiring.', re: /^(server|cert):/, on: true, level: 'warning', pro: true },
   { id: 'dnsoff', group: 'network', label: 'Ad blocking off', desc: 'Pi-hole or AdGuard Home stops blocking.', re: /^dnsoff:/, on: true, pro: true },
   { id: 'fridge', group: 'home', label: 'Fridge or freezer too warm', desc: 'A fridge or freezer sensor reads too warm.', re: /^fridge:/, on: true, level: 'warning',

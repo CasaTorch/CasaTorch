@@ -1212,6 +1212,7 @@ await (await import('./alarms-unit.mjs')).default(t);   // big alerts, Away mode
 await (await import('./holds-unit.mjs')).default(t);   // "Hold - I took it offline": no down alerts or counts, ends when it's back, never safety (holds-unit.mjs)
 await (await import('./weather-places-unit.mjs')).default(t);   // the weather pop-out: 14 days, places by postcode or town, checked lookups (weather-places-unit.mjs)
 await (await import('./sports-teams-unit.mjs')).default(t);   // team pages and the AP Top 25: plain text, espn.com links only (sports-teams-unit.mjs)
+await (await import('./noise-updates-unit.mjs')).default(t);   // low-battery hysteresis, network gear waits, nightly updates on by default (noise-updates-unit.mjs)   // less alert noise: gathering, grouping, one alert from two sources, quiet-hours summaries, the urgent bypass, self-resolving (alert-noise-unit.mjs)
 await (await import('./longrun-unit.mjs')).default(t);   // long-running installs: bounded memory, stalled screens, quiet cameras, a flat heap (longrun-unit.mjs)
 await (await import('./net-unit.mjs')).default(t);   // slow and flaky networks: time limits, retries, one request for many, last answers, the browser's copy; content-named files (net-unit.mjs)
 await (await import('./network-unit.mjs')).default(t);   // the Network page: polite Meraki client (pages, 429, retries), the model, the map, network tests (network-unit.mjs)

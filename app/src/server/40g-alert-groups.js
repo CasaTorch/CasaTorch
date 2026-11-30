@@ -120,4 +120,9 @@ setInterval(() => { quietTick().catch(() => {}); }, 60_000).unref?.();
 const alertGroupOn = () => config.alerts?.rules?.group !== false;
 const alertQuietSummaryOn = () => config.alerts?.rules?.quietSummary !== false;
 
-if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchAlertNoise = { ALERT_GROUP_DEFS, ALERT_GATHER_MS, alertGroupKey, alertGroupMake, alertGatherStep, alertDupOf, alertResolved, quietHold, quietFlush };
+/* A low battery without the repeats: low at the chosen level (15% unless Settings › Alerts says otherwise), and it stays
+   low until it's back over that level + 5 - a battery wavering 14-16% is one alert, not one each time it ticks over the
+   line. `was`: the alert is open (or waiting its minute) already. Pure. */
+const BATTERY_BAND = 5;
+const batteryLow = (pct, low, was = false) => { const n = pct == null || pct === '' ? NaN : Number(pct); return Number.isFinite(n) && n <= (was ? low + BATTERY_BAND : low); };
+if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchAlertNoise = { ALERT_GROUP_DEFS, ALERT_GATHER_MS, alertGroupKey, alertGroupMake, alertGatherStep, alertDupOf, alertResolved, quietHold, quietFlush, batteryLow, BATTERY_BAND };
