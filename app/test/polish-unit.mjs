@@ -27,8 +27,16 @@ export default async function polishTests(t) {
   t('polish: every animation stops when the device asks for less motion', () => {
     const css = fs.readFileSync(new URL('../public/app.css', import.meta.url), 'utf8');
     assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \*, \*::before, \*::after \{ animation-duration: \.01ms !important; transition-duration: \.01ms !important; \} \}/);
-    const tail = css.slice(css.indexOf('/* ---- Timeline (24t-timeline.js) ---- */'));
-    assert.doesNotMatch(tail, /@keyframes|animation:/, 'the new parts add no motion of their own');
+    let tail = css.slice(css.indexOf('/* ---- Timeline (24t-timeline.js) ---- */'));
+    /* The one exception: big alerts, the leak alarm and bin night move on purpose (a pet bowl filling, bins rocking) -
+       and every bit of that stops when the device asks for less motion. */
+    const a0 = tail.indexOf('/* ---- Big alerts, the leak alarm'), a1 = tail.indexOf('\n/* ---- ', a0 + 10), alarms = a0 >= 0 ? tail.slice(a0, a1 > a0 ? a1 : undefined) : '';
+    if (alarms) {
+      tail = tail.replace(alarms, '');
+      assert.match(alarms, /@media \(prefers-reduced-motion: reduce\) \{ \.alm-card, \.leak-card, \.alm-art \*, \.bin-svg, \.bin-lid \{ animation: none !important; \}/, 'the alarms\' motion stops for less motion');
+      assert.match(alarms, /@media \(prefers-reduced-motion: reduce\) \{ \.bin-banner::after \{ animation: none; \} \}/);
+    }
+    assert.doesNotMatch(tail.replace(/@media \(prefers-reduced-motion: reduce\) \{ \.a-kibble \{ display: none; \} \}/, ''), /@keyframes|animation:/, 'the new parts add no motion of their own');
   });
   t('polish: a tile that fails says so with Try again; a page that can\'t update says how old it is', () => {
     const grid = fs.readFileSync(new URL('../src/client/05-grid.js', import.meta.url), 'utf8'), core = fs.readFileSync(new URL('../src/client/00-core.js', import.meta.url), 'utf8');

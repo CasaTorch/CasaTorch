@@ -65,7 +65,7 @@ export default async function pageGridTests(t) {
     assert.ok(ids(P.suggestPageTiles('alerts', {})).includes('al-now'));
   });
   t('page grid: Reminders, Family and Household are pages of tiles too, suggested from what the house has', () => {
-    assert.deepEqual(ids(P.suggestPageTiles('reminders', {})), ['rem-today', 'rem-phones', 'rem-list']);
+    assert.deepEqual(ids(P.suggestPageTiles('reminders', {})), ['rem-today', 'rem-phones', 'rem-list', 'rem-alarms']);   // big alerts, Away mode and the leak alarm (37b-alarms.js)
     assert.deepEqual(ids(P.suggestPageTiles('family', {})), ['fam-lists', 'fam-chores', 'fam-meals', 'fam-routines']);
     assert.equal(P.suggestPageTiles('family', {}, 'phone')[0].w, 12, 'full width on a phone');
     assert.deepEqual(ids(P.suggestPageTiles('household', { configured: false })), ['hh-start'], 'nothing set up: one tile that says how');

@@ -79,6 +79,9 @@ async function alertConditions() {
      that long. Water and smoke never wait. */
   const held = (alerts.held ||= {});
   for (const id of Object.keys(held)) if (!found[id]) delete held[id];
+  /* The leak alarm on every screen and the speakers (78a-alarms.js) rides on these same leak alerts: one alert, not
+     two - its push goes out below as always, and Dismiss on a screen is "Got it" for it. Water never waits. */
+  if (typeof leakCheck === 'function') try { leakCheck(Object.values(found)); } catch { /* the alerts themselves matter more */ }
   for (const id of Object.keys(found)) {
     const hm = alertHoldMin(id); if (!hm || alerts.open[id]) { delete held[id]; continue; }
     held[id] ||= now;
@@ -143,6 +146,9 @@ setInterval(() => { if (isConfigured() && !isDemo()) alertConditions().catch(() 
 app.get('/api/alerts', (req, res, next) => {
   if (isDemo()) return next();
   const rank = { critical: 0, warning: 1, notice: 2, info: 3, ok: 4 }, ctx = { rules: alertRulesHouse(), user: alertRulesUser(alertUserKey(req)), pro: !!proStatus().pro, target: null };
+/* A leak sensor that just changed (Home Assistant tells CasaTorch at once, 34-live.js): look now, not at the next minute. */
+let alertSoonT = null;
+const alertConditionsSoon = () => { if (alertSoonT || !isConfigured() || isDemo()) return; alertSoonT = setTimeout(() => { alertSoonT = null; alertConditions().catch(() => {}); }, 2000); alertSoonT.unref?.(); };
   const view = (a) => { if (!alertForReq(a, req) || !alertTypeAllows(a)) return null; const d = alertDecide(a, { ...ctx, device: alertDevCtx(a) }); return d.app && !(req.user?.panel && d.panel === 'off') ? { ...a, kind: a.kind || d.kind, alertKind: d.kind, device: d.device, safety: d.safety, panel: d.panel, sound: d.sound } : null; };
   const now = Object.values(alerts.open).sort((a, b) => rank[a.severity] - rank[b.severity]).map(({ pushes, lastPush, ...a }) => { const v = view(a); return v && { ...v, repeating: alertRepeats(a), ...(alertSnoozed(a) ? {} : { snoozed: undefined }) }; }).filter(Boolean);
   const all = alerts.events.slice(0, 160).map(view), recent = all.filter(Boolean).slice(0, 100);

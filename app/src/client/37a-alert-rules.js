@@ -292,7 +292,7 @@ async function arPanelWatch() {
   if (!isPanel() || document.hidden) return;
   const a = await api('/api/alerts', { global: true }).catch(() => null); if (!a?.now) return;
   const ids = new Set(a.now.map((x) => x.id));
-  if (arSeen.ids) for (const x of a.now) if (!arSeen.ids.has(x.id) && x.panel === 'announce') arAnnounce(x);
+  if (arSeen.ids) for (const x of a.now) if (!arSeen.ids.has(x.id) && x.panel === 'announce' && !(/^leak:/.test(x.id) && typeof almLeakUp === 'function' && almLeakUp())) arAnnounce(x);   // the leak alarm already sounds (37b-alarms.js)
   arSeen.ids = ids;
 }
 setInterval(() => { arPanelWatch().catch(() => {}); }, 20_000);

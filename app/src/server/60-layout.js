@@ -187,7 +187,7 @@ function suggestPageTiles(page, f = {}, form = 'desktop') {
   }
   if (page === 'alerts') { add('al-now', 6, 1); add('al-week', 6, 1); add('al-recent', 6, 1); add('al-sources', 6, 1); add('al-phones', 12, 1); return out; }
   if (page === 'network') return netSuggest(f);   // from what's connected (74n-net-model.js)
-  if (page === 'reminders') { add('rem-today', 6, 1); add('rem-phones', 6, 1); add('rem-list', 12, 1); return out; }
+  if (page === 'reminders') { add('rem-today', 6, 1); add('rem-phones', 6, 1); add('rem-list', 12, 1); add('rem-alarms', 12, 1); return out; }
   if (page === 'family') { add('fam-lists', phone ? 12 : 6, 1); add('fam-chores', phone ? 12 : 6, 1); add('fam-meals', 12, 1); add('fam-routines', 12, 1); return out; }
   if (page === 'household') {   // what this house has set up; nothing yet: one tile that says how
     if (!f.configured) { add('hh-start', 12, 1); return out; }

@@ -1,7 +1,8 @@
 /* ---- Home: the widget grid ---- */
 async function homeData() {
-  const [home, alerts, devices, settings] = await Promise.all([api('/api/home'), api('/api/alerts').catch(() => null), api('/api/devices').catch(() => null), api('/api/settings').catch(() => S.settings)]);
-  return { home, alerts, devices, settings };
+  const [home, alerts, devices, settings, household, alarmsNow] = await Promise.all([api('/api/home'), api('/api/alerts').catch(() => null), api('/api/devices').catch(() => null), api('/api/settings').catch(() => S.settings),
+    api('/api/household').catch(() => null), api('/api/nudges/active').catch(() => null)]);   // bin night and Away mode, above the tiles (37b-alarms.js)
+  return { home, alerts, devices, settings, household, alarmsNow };
 }
 /* This screen's own id, for "Just this screen" layouts. Kept in this browser only. */
 const SCREEN_KEY = 'casatorch.screenId';
@@ -100,11 +101,11 @@ tab({ id: 'home', label: 'Home', icon: 'home', async render(main) {
   S.me ||= await api('/api/auth/me').catch(() => null);
   const role = S.me?.user?.role || 'viewer';
   const panelBtn = el('button', { class: 'btn hide-phone', title: T('Wall-screen mode for this screen'), onclick: () => setPanel(true) }, icon('expand'), T('Panel mode'));
-  const start = el('div');
+  const start = el('div'), banners = el('div');
   if ((['admin', 'owner'].includes(role) && !S.me?.user?.panel) || !S.me?.signIn) supportChecklist(start);   // getting started (39s-support.js)
   let devs = [];
   const refresh = await pageGrid(main, { page: 'home', title: tabLabel({ id: 'home', label: T('Home') }), sub: fmt(new Date().toISOString(), { weekday: 'long', month: 'long', day: 'numeric' }),
-    load: async () => { const d = await homeData(); devs = d.devices?.devices || []; return d; }, fallback: DEFAULT_LAYOUT, actions: [panelBtn], before: [start], addLabel: 'Add widget',
+    load: async () => { const d = await homeData(); devs = d.devices?.devices || []; almHomeBanners(banners, d); return d; }, fallback: DEFAULT_LAYOUT, actions: [panelBtn], before: [start, banners], addLabel: 'Add widget',
     gallery: ({ tiles, ctx, suggested, onPick }) => widgetPicker(new Set(tiles.map((t) => String(t.id).split(':')[0])), (id, init) => { onPick(id, init); $('.pg-add .dot-count')?.remove(); }, { devices: devs, tiles, ctx, suggested }),
     onAdded: (id, added) => {
       const ctx = pageCtx(main);

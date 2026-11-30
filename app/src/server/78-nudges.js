@@ -7,12 +7,15 @@
  * Pro it's also sent to your phones (the CasaTorch app, and the Home Assistant app if alerts go there),
  * wherever you are. Nudges are in Basic; sending them to phones is Pro.
  *
+ * A reminder can also be a big alert (78a-alarms.js): full screen with a moving picture and its chime for 2 minutes,
+ * on smart speakers too, and kept quiet by Away mode when it says so.
+ *
  * Kept in DATA_DIR/nudges.json, photos in DATA_DIR/nudges/. Members and up add and change them; viewers see
  * them. Reminders from setup (before 0.4.4) become nudges the first time this runs.
  * ====================================================================== */
 const NUDGE_FILE = path.join(DATA_DIR, 'nudges.json'), NUDGE_DIR = path.join(DATA_DIR, 'nudges');
 const NUDGE_ICONS = ['trash', 'paw', 'pill', 'bill', 'plant', 'cake', 'car', 'school', 'laundry', 'bell'];
-const NUDGE_SOUNDS = ['none', 'chime', 'bell', 'dingdong', 'marimba', 'birds', 'alarm'];   // played by the screens (client 37-nudges.js makes them)
+const NUDGE_SOUNDS = ['none', 'chime', 'bell', 'dingdong', 'marimba', 'birds', 'alarm', 'pet'];   // played by the screens (client 37-nudges.js makes them); 'pet': three soft rising notes (78a-alarms.js)
 const NUDGE_REPEAT = ['once', 'daily', 'weekly', 'monthly', 'yearly'];
 const NUDGE_MAX = 100, NUDGE_SHOW_MIN = 60;   // a nudge stays up an hour unless someone answers it
 const ng = { list: [], active: [] };
@@ -66,6 +69,10 @@ async function nudgeTick() {
     ng.active = ng.active.filter((a) => a.id !== n.id);
     ng.active.push({ id: n.id, at: nowIso(), until: new Date(Date.now() + NUDGE_SHOW_MIN * 60_000).toISOString() });
     if (n.repeat === 'once') n.on = false;   // done; kept so it can be used again
+    if (n.big && typeof bgaFire === 'function') {   // a big alert: full screen for 2 minutes instead of the card (78a-alarms.js)
+      ng.active = ng.active.filter((a) => a.id !== n.id);
+      if (bgaFire(n).silenced) continue;   // Away mode: no picture, no chime, no speakers, no push
+    }
     if (n.push && proStatus().pro) nudgePush(n).catch(() => {});
   }
   const now = Date.now(), before = ng.active.length;
@@ -86,7 +93,8 @@ async function nudgePush(n, { kind = 'reminders', isTest = false } = {}) {
 const NUDGE_PHOTO = /^[0-9a-f]{12}\.(jpg|png|webp)$/;
 const nudgePhotoRm = (n) => { if (typeof n?.photo === 'string' && NUDGE_PHOTO.test(n.photo)) fs.rmSync(path.join(NUDGE_DIR, n.photo), { force: true }); };
 if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchNudgePhoto = { nudgePhotoRm, NUDGE_DIR };
-const nudgeView = (n) => ({ id: n.id, title: n.title, icon: n.icon || null, sound: NUDGE_SOUNDS.includes(n.sound) ? n.sound : 'none', photo: !!n.photo, time: n.time, repeat: n.repeat, days: n.days || [], date: n.date || null, flash: n.flash !== false, push: !!n.push, on: n.on !== false, lastFired: n.lastFired || null });
+const nudgeView = (n) => ({ id: n.id, title: n.title, icon: n.icon || null, sound: NUDGE_SOUNDS.includes(n.sound) ? n.sound : 'none', photo: !!n.photo, time: n.time, repeat: n.repeat, days: n.days || [], date: n.date || null, flash: n.flash !== false, push: !!n.push, on: n.on !== false, lastFired: n.lastFired || null,
+  big: !!n.big, art: n.big && typeof bgaArtFor === 'function' ? bgaArtFor(n) : null, awayQuiet: !!n.big && n.awayQuiet !== false, speak: !!n.big && n.speak !== false });
 function nudgeClean(b, old = {}) {
   const title = String(b.title ?? old.title ?? '').trim().slice(0, 60);
   if (!title) throw new Error('Give it a name, like "Trash night".');
@@ -100,7 +108,11 @@ function nudgeClean(b, old = {}) {
   const icon = NUDGE_ICONS.includes(b.icon) ? b.icon : old.icon && NUDGE_ICONS.includes(old.icon) ? old.icon : 'bell';
   const wantPush = 'push' in b ? !!b.push : !!old.push;
   const sound = NUDGE_SOUNDS.includes(b.sound) ? b.sound : NUDGE_SOUNDS.includes(old.sound) ? old.sound : 'none';
-  return { title, time, repeat, days, date, icon, sound, flash: 'flash' in b ? b.flash !== false : old.flash !== false, push: wantPush, on: 'on' in b ? b.on !== false : old.on !== false };
+  /* A big alert (78a-alarms.js): its picture, whether Away mode keeps it quiet, and whether the speakers play it. */
+  const big = 'big' in b ? b.big === true : !!old.big;
+  const art = ['bowl', 'egg', 'pill', 'bell'].includes(b.art) ? b.art : ['bowl', 'egg', 'pill', 'bell'].includes(old.art) ? old.art : null;
+  const awayQuiet = 'awayQuiet' in b ? b.awayQuiet !== false : old.awayQuiet !== false, speak = 'speak' in b ? b.speak !== false : old.speak !== false;
+  return { title, time, repeat, days, date, icon, sound, flash: 'flash' in b ? b.flash !== false : old.flash !== false, push: wantPush, on: 'on' in b ? b.on !== false : old.on !== false, big, art, awayQuiet, speak };
 }
 /* Any change (Done, 10 more minutes, a new or edited nudge, Try it): every open screen hears at once. */
 app.use('/api/nudges', (req, res, next) => { if (req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 400 && typeof liveNudge === 'function') liveNudge(); }); next(); });
@@ -110,11 +122,11 @@ app.get('/api/nudges', (_req, res) => {
 });
 /* What should be on the screens right now (every screen asks every 30 seconds). */
 app.get('/api/nudges/active', (_req, res) => {
-  if (isDemo()) return res.json({ active: [] });
+  if (isDemo()) return res.json({ active: [], ...(typeof bgaView === 'function' ? bgaView() : {}) });
   const out = ng.active.map((a) => ({ ...a, nudge: ng.list.find((n) => n.id === a.id) })).filter((a) => a.nudge && a.nudge.flash !== false && (!a.snoozeUntil || Date.parse(a.snoozeUntil) < Date.now()))
     .map((a) => ({ at: a.at, ...nudgeView(a.nudge) }));
   if (typeof hhActive === 'function') out.push(...hhActive());   // bin night, the mail, the plants, the laundry (78h-household.js)
-  res.json({ active: out });
+  res.json({ active: out, ...(typeof bgaView === 'function' ? bgaView() : {}) });   // a big alert, the leak alarm and Away mode (78a-alarms.js)
 });
 app.post('/api/nudges', requireRole('member'), express.json({ limit: '4kb' }), (req, res) => {
   if (isDemo()) return res.status(400).json({ error: 'Not in the demo.' });
@@ -151,6 +163,7 @@ app.post('/api/nudges/:id/snooze', requireRole('member'), (req, res) => {
 /* Try it: shows on the screens now (and on phones, if it's set to and you have Pro). */
 app.post('/api/nudges/:id/test', requireRole('member'), async (req, res) => {
   const n = ng.list.find((x) => x.id === req.params.id); if (!n) return res.status(404).json({ error: 'That reminder is gone.' });
+  if (n.big && typeof bgaFire === 'function') { ng.active = ng.active.filter((a) => a.id !== n.id); bgaFire(n, { test: true }); if (n.push && proStatus().pro) await nudgePush(n, { isTest: true }).catch(() => {}); return res.json({ ok: true, big: true }); }   // Try it: always shows, Away mode or not
   ng.active = ng.active.filter((a) => a.id !== n.id); ng.active.push({ id: n.id, at: nowIso(), until: new Date(Date.now() + 10 * 60_000).toISOString() }); nudgeSave();
   if (n.push && proStatus().pro) await nudgePush(n, { isTest: true }).catch(() => {});
   res.json({ ok: true });
@@ -180,5 +193,5 @@ app.get('/api/nudges/:id/photo', (req, res) => {
 function nudgeDemo() {
   const mk = (id, title, icon, time, repeat, extra = {}) => ({ id, title, icon, photo: false, time, repeat, days: [], date: null, flash: true, push: true, on: true, lastFired: null, sound: 'chime', ...extra });
   const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { timeZone: config.house?.timezone || 'America/Los_Angeles', weekday: 'short' }).format(new Date()));   // the demo's bin night is always tonight
-  return { pro: true, demo: true, icons: NUDGE_ICONS, phones: 2, today: ['d1', 'd2'], list: [mk('d1', 'Trash night', 'trash', '19:30', 'weekly', { days: [dow] }), mk('d2', "Dog's dinner", 'paw', '17:30', 'daily'), mk('d3', 'Electric bill due', 'bill', '09:00', 'monthly', { date: '2026-01-15' }), mk('d4', "Mom's birthday", 'cake', '08:00', 'yearly', { date: '2026-03-22' }), mk('d5', 'Water the plants', 'plant', '08:30', 'weekly', { days: [1, 4] })] };
+  return { pro: true, demo: true, icons: NUDGE_ICONS, phones: 2, today: ['d1', 'd2'], list: [mk('d1', 'Trash night', 'trash', '19:30', 'weekly', { days: [dow] }), mk('d2', "Dog's dinner", 'paw', '17:30', 'daily', { big: true, art: 'bowl', sound: 'pet', awayQuiet: true, speak: true }), mk('d3', 'Electric bill due', 'bill', '09:00', 'monthly', { date: '2026-01-15' }), mk('d4', "Mom's birthday", 'cake', '08:00', 'yearly', { date: '2026-03-22' }), mk('d5', 'Water the plants', 'plant', '08:30', 'weekly', { days: [1, 4] }), mk('d6', 'Morning meds', 'pill', '08:00', 'daily', { big: true, art: 'pill', sound: 'pet', awayQuiet: false, speak: true })] };
 }

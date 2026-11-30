@@ -8,7 +8,8 @@ const require_ = (m) => (m === 'fs' ? fsMod : req(m));
 process.env.CASATORCH_TEST = '1'; process.env.CASATORCH_DATA_DIR = '/tmp/casatorch-unit';
 /* push.json from an older version: web-push keys in plain text (sealed at start, 41-notify.js). */
 const OLD_SUB = { id: 'a1', user: 'local', endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') }, level: 'important' };
-fsMod.mkdirSync('/tmp/casatorch-unit', { recursive: true }); fsMod.writeFileSync('/tmp/casatorch-unit/push.json', JSON.stringify({ vapid: null, subs: [OLD_SUB] }));
+fsMod.mkdirSync('/tmp/casatorch-unit', { recursive: true }); for (const f of ['alerts.json', 'alarms.json', 'device-holds.json']) fsMod.rmSync(`/tmp/casatorch-unit/${f}`, { force: true });   // each run starts with no alerts, alarms or holds left by the last one
+fsMod.writeFileSync('/tmp/casatorch-unit/push.json', JSON.stringify({ vapid: null, subs: [OLD_SUB] }));
 await import('../server.js');
 const H = globalThis.__casatorch;
 let n = 0; const t = (name, fn) => { const r = fn(); const ok = () => { n++; console.log('ok', name); }; return r?.then ? r.then(ok) : ok(); };
@@ -1206,7 +1207,8 @@ await (await import('./campic-unit.mjs')).default(t);   // a camera's picture fr
 await (await import('./pagegrid-unit.mjs')).default(t);   // page grids: suggested layouts, saving per page and screen; the Energy page's data (pagegrid-unit.mjs)   // live camera video: stream choice, HLS file allow-list, MSE tunnel and HLS proxy (camlive-unit.mjs)   // support: the support file's masking, activity log, getting-started checklist (support-unit.mjs)
 await (await import('./drawers-unit.mjs')).default(t);   // tap any tile for more: standings, schedules and line scores, the forecast, the drawer's routing (drawers-unit.mjs)
 await (await import('./alert-rules-unit.mjs')).default(t);   // alert rules: the one decision per alert and phone, quiet hours, presence, overrides, safety floor, flap damping (alert-rules-unit.mjs)
-await (await import('./alert-noise-unit.mjs')).default(t);   // less alert noise: gathering, grouping, one alert from two sources, quiet-hours summaries, the urgent bypass, self-resolving (alert-noise-unit.mjs)
+await (await import('./alert-noise-unit.mjs')).default(t);
+await (await import('./alarms-unit.mjs')).default(t);   // big alerts, Away mode and the leak alarm: the pet chime's timing, speakers only, quiet hours, one alert not two (alarms-unit.mjs)
 await (await import('./longrun-unit.mjs')).default(t);   // long-running installs: bounded memory, stalled screens, quiet cameras, a flat heap (longrun-unit.mjs)
 await (await import('./net-unit.mjs')).default(t);   // slow and flaky networks: time limits, retries, one request for many, last answers, the browser's copy; content-named files (net-unit.mjs)
 await (await import('./network-unit.mjs')).default(t);   // the Network page: polite Meraki client (pages, 429, retries), the model, the map, network tests (network-unit.mjs)

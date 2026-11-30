@@ -1,7 +1,7 @@
 /* Nudge chimes: a few short sounds made right here in the browser (no sound files to download). Browsers only play
    sound on a page that has been touched or clicked since it opened, so a wall screen needs one tap after it starts
    (a kiosk browser can be told to allow it). Each plays twice, about 3 seconds in all. */
-const CHIMES = { chime: 'Chime', bell: 'Bell', dingdong: 'Ding-dong', marimba: 'Marimba', birds: 'Birds', alarm: 'Gentle alarm' };
+const CHIMES = { chime: 'Chime', bell: 'Bell', dingdong: 'Ding-dong', marimba: 'Marimba', birds: 'Birds', alarm: 'Gentle alarm', pet: 'Pet chime' };   // pet: three soft rising notes (a big alert plays the server's own 5-second file, 37b-alarms.js)
 let chimeCtx = null;
 function chimeAudio() {
   try { chimeCtx ||= new (window.AudioContext || window.webkitAudioContext)(); if (chimeCtx.state === 'suspended') chimeCtx.resume().catch(() => {}); return chimeCtx; } catch { return null; }
@@ -28,6 +28,7 @@ function chimePlay(kind, times = 2) {
     else if (kind === 'marimba') [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => chimeTone(ac, t + i * 0.12, f, 0.45, { vol: 0.28, overtones: [[4, 0.1]] }));
     else if (kind === 'birds') [0, 0.18, 0.5, 0.66].forEach((d, i) => chimeTone(ac, t + d, 2600 + i * 180, 0.14, { vol: 0.12, to: 3600 + i * 200 }));
     else if (kind === 'alarm') [0, 0.3, 0.6].forEach((d) => chimeTone(ac, t + d, 740, 0.2, { type: 'triangle', vol: 0.22 }));
+    else if (kind === 'pet') [1046.5, 1318.51, 1567.98].forEach((f, i) => chimeTone(ac, t + i * 0.18, f, i === 2 ? 0.85 : 0.4, { vol: 0.26, overtones: [[2, 0.12]] }));
   }
   return true;
 }
@@ -70,6 +71,7 @@ function nudgesFill(box, d, role, redraw) {
     const today = new Set(d.today || []);
     box.replaceChildren(head, el('div', { class: 'nudgelist' }, d.list.map((n) => el('button', { class: `nudgerow${n.on ? '' : ' off'}`, disabled: canEdit ? null : true, onclick: () => nudgeEditor(n, d, redraw) },
       nudgePic(n, 'sm'), el('div', { class: 'grow', style: 'min-width:0' }, el('b', { class: 'ellipsis', style: 'display:block' }, n.title), el('span', { class: 'small muted' }, n.on ? nudgeWhen(n) : T('Off'))),
+      n.big ? el('span', { class: 'pill bigpill', title: T('Big alert on every screen') }, icon('expand', 12), T('Big')) : null,
       today.has(n.id) && n.on ? el('span', { class: 'pill good' }, T('Today')) : null,
       n.push ? el('span', { class: 'tiny muted', title: T('Sent to phones') }, icon('send')) : null))));
   }
@@ -99,7 +101,8 @@ tab({ id: 'reminders', label: 'Reminders', icon: 'alarm', after: 'calendar', asy
 } });
 function nudgeEditor(n, d, redraw, fresh = false) {
   const isNew = !n?.id;
-  const v = { title: n?.title || '', icon: n?.icon || 'bell', sound: n ? n.sound || 'none' : 'chime', time: n?.time || '18:00', repeat: n?.repeat || 'weekly', days: [...(n?.days || [])], date: n?.date || new Date().toISOString().slice(0, 10), flash: n?.flash !== false, push: d.pro ? (isNew ? true : !!n?.push) : false, on: n?.on !== false };
+  const v = { title: n?.title || '', icon: n?.icon || 'bell', sound: n ? n.sound || 'none' : 'chime', time: n?.time || '18:00', repeat: n?.repeat || 'weekly', days: [...(n?.days || [])], date: n?.date || new Date().toISOString().slice(0, 10), flash: n?.flash !== false, push: d.pro ? (isNew ? true : !!n?.push) : false, on: n?.on !== false,
+    big: !!n?.big, art: n?.art || null, awayQuiet: n?.awayQuiet !== false, speak: n?.speak !== false };
   if (v.repeat === 'weekly' && !v.days.length) v.days = [new Date().getDay()];
   let photoFile = null, dropPhoto = false;
   const body = el('div', { class: 'nudgeedit' });
@@ -127,6 +130,7 @@ function nudgeEditor(n, d, redraw, fresh = false) {
       el('div', { class: 'row wrap', style: 'gap:12px' }, el('label', { class: 'field', style: 'flex:1;min-width:140px' }, el('span', {}, T('Time')), time), el('label', { class: 'field', style: 'flex:2;min-width:180px' }, el('span', {}, T('Repeats')), repeat)),
       days, date, soundRow,
       el('label', { class: 'check' }, flash, el('span', {}, el('b', {}, T('Show it on every screen')), el('span', { class: 'small muted', style: 'display:block' }, T('A card lights up on every CasaTorch screen until someone taps Done.')))),
+      nudgeBigFields(v, draw),
       el('label', { class: `check${d.pro ? '' : ' locked'}` }, push, el('span', {}, el('b', {}, T('Send it to phones ')), d.pro ? null : el('span', { class: 'pill pro' }, 'Pro'),
         el('span', { class: 'small muted', style: 'display:block' }, d.pro ? (d.phones ? T('To every phone with CasaTorch alerts on, wherever it is - even in quiet hours.') : T('No phones have CasaTorch alerts on yet - turn them on in Settings › Phones & alerts.')) : T('Reach everyone\'s phone wherever they are, even in quiet hours.')),
         d.pro && d.phones ? el('a', { class: 'small', href: '#settings/alerts', onclick: () => $('#modal')?.remove() }, T('Fine-tune in Settings › Alerts')) : null)),
@@ -138,7 +142,7 @@ function nudgeEditor(n, d, redraw, fresh = false) {
   const save = el('button', { class: 'btn primary', onclick: async () => {
     save.disabled = true; msg.textContent = ''; msg.style.color = '';
     try {
-      const payload = { title: v.title, icon: v.icon, sound: v.sound, time: v.time, repeat: v.repeat, days: v.days, date: v.date, flash: v.flash, push: v.push, on: v.on };
+      const payload = { title: v.title, icon: v.icon, sound: v.sound, time: v.time, repeat: v.repeat, days: v.days, date: v.date, flash: v.flash, push: v.push, on: v.on, big: v.big, art: v.art, awayQuiet: v.awayQuiet, speak: v.speak };
       const r = isNew ? await post('/api/nudges', payload) : await post(`/api/nudges/${encodeURIComponent(n.id)}`, payload, 'PUT');
       const id = r.nudge.id;
       if (photoFile) { const res = await fetch(`/api/nudges/${encodeURIComponent(id)}/photo`, { method: 'POST', body: photoFile, headers: { 'Content-Type': photoFile.type || 'application/octet-stream' } }); if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'The photo could not be saved.'); }
@@ -152,11 +156,24 @@ function nudgeEditor(n, d, redraw, fresh = false) {
   setTimeout(() => body.querySelector('input')?.focus(), 30);
 }
 
+/** The editor's "Big alert" part: full screen with a moving picture and its chime for 2 minutes (78a-alarms.js). */
+function nudgeBigFields(v, redraw) {
+  const big = el('input', { type: 'checkbox', checked: v.big ? true : null, onchange: (e) => { v.big = e.target.checked; if (v.big && (v.sound === 'none' || v.sound === 'chime')) v.sound = 'pet'; redraw(); } });
+  const head = el('label', { class: 'check' }, big, el('span', {}, el('b', {}, T('Big alert on every screen')), el('span', { class: 'small muted', style: 'display:block' }, T('Full screen with a moving picture and its chime for 2 minutes, or until someone taps it. With the pet chime it plays 5 seconds, pauses 5, and plays 5 more.'))));
+  if (!v.big) return head;
+  const art = v.art || (v.icon === 'paw' ? 'bowl' : v.icon === 'pill' ? 'pill' : 'bell');
+  const arts = el('div', { class: 'alm-arts', role: 'radiogroup', 'aria-label': T('Picture') }, Object.keys(ALM_ART_NAMES).map((k) => el('button', { type: 'button', role: 'radio', class: k === art ? 'on' : '', 'aria-checked': String(k === art), 'aria-label': T(ALM_ART_NAMES[k]), title: T(ALM_ART_NAMES[k]), onclick: () => { v.art = k; redraw(); } }, almArt(k))));
+  return el('div', { class: 'alm-bigbox' }, head, el('div', { class: 'field' }, el('span', { class: 'small muted' }, T('Its picture')), arts),
+    el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: v.awayQuiet ? true : null, onchange: (e) => { v.awayQuiet = e.target.checked; } }), el('span', {}, el('b', {}, T('Keep quiet in Away mode')), el('span', { class: 'small muted', style: 'display:block' }, T('Away mode is a switch on Home for when nobody is there to hear it.')))),
+    el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: v.speak ? true : null, onchange: (e) => { v.speak = e.target.checked; } }), el('span', {}, el('b', {}, T('Play it on the smart speakers too')), el('span', { class: 'small muted', style: 'display:block' }, T('The speakers chosen in "Big alerts & leaks" on this page (Home Assistant).')))));
+}
+
 /* ---- the card that lights up the screens ---- */
 const nudgeSeen = new Set();
 async function nudgeCheck() {
   if (document.hidden || location.pathname.includes('setup') || !S.status) return;
   const r = await api('/api/nudges/active').catch(() => null);
+  if (typeof almSync === 'function') almSync(r);   // a big alert, the leak alarm (37b-alarms.js)
   const list = r?.active || [];
   const box = document.getElementById('nudgeflash');
   if (!list.length) { box?.remove(); return; }
