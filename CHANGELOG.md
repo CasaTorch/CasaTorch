@@ -27,14 +27,31 @@ What changed in each CasaTorch version. The illustrated version, with links into
 - **Bin night on Home.** The evening before pickup, a banner with your bins rocking gently says what to take out. Tap
   "Bins are out" and it's done on every screen.
 
+### Cameras that look after themselves
+- **Live video that heals itself.** A screen left on the Cameras tab for hours, or an iPad, no longer ends up with a
+  frozen or blocky picture. Each live picture now checks that new frames are really arriving; when one freezes, the
+  camera goes away or the tablet wakes from sleep, it reconnects on its own and keeps showing the last frame meanwhile,
+  so there's no black flash. It tries again a little later each time before giving up on that kind of video.
+- **Always close to live.** A picture that falls behind plays slightly faster to catch up, or jumps to now, and the
+  video kept in memory stays small however long the screen is on. Every stream also gets a fresh connection about
+  every 45 minutes, without a blink.
+- **Sharp at every size.** Each tile asks for the camera's smaller stream when it's small and the full one when it's
+  big, by the screen's real pixels, so an iPad isn't decoding a dozen full-size streams and a big tile on a TV isn't
+  stretched. Tablets now play up to 4 cameras live at once, like a computer. Camera pictures are fetched at the size
+  a Retina screen needs, and Meraki cameras send full-resolution pictures.
+- **The screen stays on** while the Cameras page or a camera wall is showing (where the browser allows it).
+- **Room for every screen.** Several screens can watch the same camera live at once (up to 12, and 16 cameras on one
+  screen), and a screen that went to sleep or off the Wi-Fi no longer holds a camera connection until a restart.
+
 ### Weather and sports
 - **A weather card you can read from across the room**: a bigger temperature, the sky in words, today's high and low,
   and wind and humidity on their own lines.
-- **14 days.** Tap the weather for now in detail, the next 48 hours and now 14 days. The days after MET Norway's ten
-  come from Open-Meteo and are marked.
+- **The forecast in detail.** Tap the weather for now in detail, the next 48 hours and 10 days from MET Norway. Days
+  11-14 come from Open-Meteo, whose free service is for non-commercial use only, so they are off unless the owner turns
+  them on in the settings file (`weather.longRange`).
 - **Weather in other places.** Add up to 8 places by postcode or town name - "10001", "SW1A 1AA", "75008" or "Lyon" -
-  and switch between them in the weather pop-out. CasaTorch looks each place up itself and fetches its forecast at most
-  every 30 minutes. Admins add and remove places.
+  and switch between them in the weather pop-out. CasaTorch looks each place up itself (OpenStreetMap, then
+  Zippopotam.us for a postcode) and fetches its forecast at most every 30 minutes. Admins add and remove places.
 - **Team pages.** Tap any team in the standings for its page: record, standing and where it plays, its whole season
   with scores and what's next with the time and channel, and its latest headlines.
 - **AP Top 25.** The Scores pop-out has an AP Top 25 tab for college football and men's college basketball, with each
@@ -51,6 +68,17 @@ What changed in each CasaTorch version. The illustrated version, with links into
   Change it in Settings › Alerts.
 
 ### Safety and privacy
+- **Weather without Open-Meteo by default.** CasaTorch's own weather now uses MET Norway for the forecast and
+  OpenStreetMap and Zippopotam.us to find places. Open-Meteo is only used if the owner turns it on.
+- **The alarm sound for speakers** is fetched at an address signed for that one file; nothing else can be fetched
+  without signing in.
+- **Steadier after a crash or a full disk.** A damaged alarm or hold file no longer leaves Away mode stuck on or a hold
+  that never ends; only the damaged part is dropped.
+- **Big alerts on every screen, even with a wrong clock.** A tablet whose clock is a few minutes off still shows a big
+  alert for its full 2 minutes and chimes on time.
+- **Team pages and the AP poll** are limited to a sensible number of lookups a minute.
+- **Updates:** Node.js 22.23.5 (a security release) and three small library updates.
+- More messages are translated: why a camera has no live video, and the offline and updating notes.
 - **Scenes, scripts and groups follow the safety rule by what they do, not just their names.** CasaTorch now looks at
   what each Home Assistant scene, script and switch group touches. One that can unlock a door, open a garage door or
   gate, or disarm an alarm never runs from CasaTorch. One CasaTorch can't read, or that switches something with a
@@ -66,6 +94,8 @@ What changed in each CasaTorch version. The illustrated version, with links into
   and a flood of wrong voice tokens no longer fills the activity log.
 
 ### Looks and feel
+- **iPad in landscape:** app tests show their names and addresses again, and Settings › Alerts no longer squeezes each
+  alert's name into a narrow column.
 - **A new page opens at its top.** Switching sections (the side bar, the phone bar, More, or a link) no longer leaves
   you at the bottom of the next page. Links that point at something on a page still go straight to it.
 - **No more text squeezed into a narrow column.** Quick switches never cut a name to a letter or two, camera names keep
