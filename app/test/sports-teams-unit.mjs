@@ -59,7 +59,8 @@ export default async function sportsTeamsTests(t) {
     const r = P.demoRankings('ncaaf'); assert.equal(r.poll.ranks.length, 25);
     const s = fs.readFileSync(new URL('../src/server/22t-sports-teams.js', import.meta.url), 'utf8');
     assert.match(s, /team: team \? withLogo\(team\)/); assert.match(s, /team: withLogo\(x\.team\)/);
-    assert.match(s, /if \(!LEAGUES\[league\] \|\| !\/\^\\d\{1,8\}\$\/\.test\(id\)\)/, 'a team id is digits, a league one CasaTorch knows');
+    assert.match(s, /if \(!Object\.hasOwn\(LEAGUES, league\) \|\| !\/\^\\d\{1,8\}\$\/\.test\(id\)\)/, 'a team id is digits, a league one CasaTorch knows (its own keys: never "constructor")');
+    assert.match(s, /W_LIMIT\(req, 30\)[^\n]*\n[\s\S]*W_LIMIT\(req, 30\)/, 'team pages and the poll are rate limited');
     assert.ok(!/User-Agent/.test(s), 'the scores service is asked the way the tiles ask it (06-util.js, config.sports.espnCompat)');
   });
 

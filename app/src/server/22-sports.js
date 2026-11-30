@@ -22,7 +22,7 @@ const withLogo = (t) => { if (sportsLogos() || !t) return t; const { logo: _l, .
 const sportsErr = (err) => Object.assign(new Error(err?.status === 403 || err?.status === 401 || err?.status === 429 ? SPORTS_DOWN : String(err?.message || err)), { status: err?.status });
 /** All teams in a league, for the setup wizard's team picker. */
 async function sportsTeams(league) {
-  const L = LEAGUES[league]; if (!L) throw new Error('unknown league');
+  const L = Object.hasOwn(LEAGUES, league) ? LEAGUES[league] : null; if (!L) throw new Error('unknown league');
   const all = await cached(`teams:${league}`, 24 * 3600_000, async () => {
     const j = await getJSON(`${ESPN}/${L.path}/teams?limit=1000`).catch((err) => { throw sportsErr(err); });
     const teams = (j?.sports?.[0]?.leagues?.[0]?.teams || []).map((x) => x.team).filter(Boolean)
@@ -45,7 +45,7 @@ async function sportsNow(teams = config.sports?.teams || []) {
   if (!teams.length) return { games: [] };
   const games = new Map(); let asked = 0, failed = 0;
   for (const league of [...new Set(teams.map((t) => t.league))]) {
-    const L = LEAGUES[league]; if (!L) continue;
+    const L = Object.hasOwn(LEAGUES, league) ? LEAGUES[league] : null; if (!L) continue;
     const mine = new Set(teams.filter((t) => t.league === league).map((t) => t.id));
     try {
       asked++;
@@ -142,7 +142,7 @@ function gameSummaryView(j, league) {
     teams: teams.map(withLogo), stats, venue: j.gameInfo?.venue?.fullName || null, broadcast: c.broadcasts?.[0]?.media?.shortName || null };
 }
 async function sportsTeamMore(league, id) {
-  const L = LEAGUES[league]; if (!L) throw new Error('unknown league');
+  const L = Object.hasOwn(LEAGUES, league) ? LEAGUES[league] : null; if (!L) throw new Error('unknown league');
   const out = { league, leagueName: L.name, credit: 'Scores: ESPN · public source, personal use', at: new Date().toISOString() };
   const [sch, st] = await Promise.allSettled([
     cached(`sched:${league}:${id}`, 3 * 3600_000, async () => (await getJSON(`${ESPN}/${L.path}/teams/${id}/schedule`).catch((err) => { throw sportsErr(err); }))),
@@ -163,7 +163,7 @@ async function sportsTeamMore(league, id) {
   return out;
 }
 async function sportsGame(league, id) {
-  const L = LEAGUES[league]; if (!L) throw new Error('unknown league');
+  const L = Object.hasOwn(LEAGUES, league) ? LEAGUES[league] : null; if (!L) throw new Error('unknown league');
   const first = await cached(`game:${league}:${id}`, 30_000, async () => (await getJSON(`${ESPN}/${L.path}/summary?event=${id}`).catch((err) => { throw sportsErr(err); })));
   const v = gameSummaryView(first, league);
   if (v?.state === 'post') CACHE.set(`game:${league}:${id}`, { at: Date.now() + 6 * 3600_000, ttl: 30_000, value: first });   // a final score doesn't change: kept longer
@@ -226,13 +226,14 @@ const myTeams = () => (isDemo() ? ['nfl', 'nba', 'mlb'].map(demoTeam) : (config.
 app.get('/api/w/myteams', (_req, res) => res.json({ teams: myTeams() }));
 app.get('/api/w/team', async (req, res) => {
   const league = String(req.query.league || ''), id = String(req.query.id || '');
-  if (!LEAGUES[league] || !/^\d{1,8}$/.test(id)) return res.status(400).json({ error: 'Pick a league and a team.' });
+  if (!Object.hasOwn(LEAGUES, league) || !/^\d{1,8}$/.test(id)) return res.status(400).json({ error: 'Pick a league and a team.' });
   if (isDemo()) return res.json(DEMO_SPORTS[league] ? demoTeamMore(league) : { error: SPORTS_DOWN });
+  if (W_LIMIT(req, 30)) return res.status(429).json({ error: 'Slow down - try again in a minute.' });
   try { res.json(await sportsTeamMore(league, id)); } catch (err) { res.status(502).json({ error: String(err.message) }); }
 });
 app.get('/api/w/game', async (req, res) => {
   const league = String(req.query.league || ''), id = String(req.query.id || '');
-  if (!LEAGUES[league] || !/^[\w-]{1,40}$/.test(id)) return res.status(400).json({ error: 'Pick a game.' });
+  if (!Object.hasOwn(LEAGUES, league) || !/^[\w-]{1,40}$/.test(id)) return res.status(400).json({ error: 'Pick a game.' });
   if (isDemo()) return res.json(demoGame(league, id));
   if (!/^\d{1,14}$/.test(id)) return res.status(400).json({ error: 'Pick a game.' });
   try { res.json(await sportsGame(league, id)); } catch (err) { res.status(502).json({ error: String(err.message) }); }

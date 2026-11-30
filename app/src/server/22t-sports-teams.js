@@ -88,7 +88,7 @@ function apPollView(j) {
 }
 
 async function sportsTeamPage(league, id) {
-  const L = LEAGUES[league]; if (!L) throw new Error('unknown league');
+  const L = Object.hasOwn(LEAGUES, league) ? LEAGUES[league] : null; if (!L) throw new Error('unknown league');
   const base = `${ESPN}/${L.path}/teams/${id}`;
   const [info, sch, news] = await Promise.allSettled([
     cached(`tinfo:${league}:${id}`, SPORTS_TEAM_TTL, async () => (await getJSON(base).catch((err) => { throw sportsErr(err); }))),
@@ -98,7 +98,7 @@ async function sportsTeamPage(league, id) {
   const team = info.status === 'fulfilled' ? teamInfoView(info.value) : null;
   const season = sch.status === 'fulfilled' ? teamSeasonView(sch.value, league, id) : null;
   if (!team && !season) return { error: SPORTS_DOWN };
-  return { league, leagueName: L.name, ranked: RANKED_LEAGUES.has(league), team: team ? withLogo(team) : { id, name: sch.value?.team?.displayName || null }, season,
+  return { league, leagueName: L.name, ranked: RANKED_LEAGUES.has(league), team: team ? withLogo(team) : { id, name: spText(sch.value?.team?.displayName, 80) }, season,
     news: news.status === 'fulfilled' ? teamNewsView(news.value) : null, newsError: news.status === 'fulfilled' ? null : SPORTS_DOWN, credit: 'Scores: ESPN · public source, personal use', at: new Date().toISOString() };
 }
 async function sportsRankings(league) {
@@ -135,14 +135,16 @@ function demoRankings(league) {
 
 app.get('/api/w/teampage', async (req, res) => {
   const league = String(req.query.league || ''), id = String(req.query.id || '');
-  if (!LEAGUES[league] || !/^\d{1,8}$/.test(id)) return res.status(400).json({ error: 'Pick a league and a team.' });
+  if (!Object.hasOwn(LEAGUES, league) || !/^\d{1,8}$/.test(id)) return res.status(400).json({ error: 'Pick a league and a team.' });   // (own keys only: never "constructor")
   if (isDemo()) return res.json(DEMO_SPORTS[league] ? demoTeamPage(league, id) : { error: SPORTS_DOWN });
+  if (W_LIMIT(req, 30)) return res.status(429).json({ error: 'Slow down - try again in a minute.' });   // each new team is three requests to the scores service
   try { res.json(await sportsTeamPage(league, id)); } catch (err) { res.status(502).json({ error: String(err.message) }); }
 });
 app.get('/api/w/rankings', async (req, res) => {
   const league = String(req.query.league || '');
   if (!RANKED_LEAGUES.has(league)) return res.status(400).json({ error: 'The AP poll is for college football and basketball.' });
   if (isDemo()) return res.json(demoRankings(league));
+  if (W_LIMIT(req, 30)) return res.status(429).json({ error: 'Slow down - try again in a minute.' });
   try { res.json(await sportsRankings(league)); } catch (err) { res.status(502).json({ error: String(err.message) }); }
 });
 if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchSportsTeams = { spText, spLink, teamInfoView, teamSeasonView, teamNewsView, apPollView, sportsTeamPage, sportsRankings, demoTeamPage, demoRankings, RANKED_LEAGUES };

@@ -108,7 +108,7 @@ app.get('/api/w/stocks', async (req, res) => {
 app.get('/api/w/leagues', (_req, res) => res.json({ leagues: Object.entries(LEAGUES).map(([id, l]) => ({ id, name: l.name })) }));
 app.get('/api/w/teams', async (req, res) => { try { res.json(await sportsTeams(String(req.query.league || ''))); } catch (err) { res.status(400).json({ error: String(err.message) }); } });
 app.get('/api/w/sports', async (req, res) => {
-  const teams = String(req.query.t || '').split(',').map((x) => x.split(':')).filter(([l, id]) => LEAGUES[l] && /^\d{1,8}$/.test(id || '')).slice(0, 12).map(([league, id]) => ({ league, id }));
+  const teams = String(req.query.t || '').split(',').map((x) => x.split(':')).filter(([l, id]) => Object.hasOwn(LEAGUES, l) && /^\d{1,8}$/.test(id || '')).slice(0, 12).map(([league, id]) => ({ league, id }));
   if (isDemo()) return res.json(demoFixture('home')?.sports || { games: [] });
   if (!teams.length) return res.json({ games: [] });
   try { res.json(await sportsNow(teams)); } catch (err) { res.status(502).json({ error: String(err.message) }); }
