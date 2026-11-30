@@ -30,7 +30,9 @@ function spTable(st, group, around = null) {
   const idx = cols.map((c) => st.columns.findIndex((x) => x.key === c.key));
   return el('div', { class: 'dr-table-wrap' }, el('table', { class: `dr-table sp-table${around != null ? ' mini' : ''}` },
     el('thead', {}, el('tr', {}, el('th', {}, around != null ? '' : group.name), ...cols.map((c) => el('th', { title: SP_COL_NAMES[c.label] ? T(SP_COL_NAMES[c.label]) : null }, T(`${c.label}|standings`))))),
-    el('tbody', {}, rows.map((r) => el('tr', { class: r.mine ? 'mine' : null }, el('td', { class: 'team' }, el('span', { class: 'tiny muted num', style: 'width:16px' }, String(r.pos)), spBadge(r), el('span', { class: 'ellipsis' }, r.name), r.clinch ? el('span', { class: 'tiny muted' }, r.clinch) : null), ...idx.map((k) => el('td', {}, r.cells[k])))))));
+    el('tbody', {}, rows.map((r) => el('tr', { class: r.mine ? 'mine' : null }, el('td', { class: 'team' }, el('span', { class: 'tiny muted num', style: 'width:16px' }, String(r.pos)), spBadge(r),
+      st.league && /^\d{1,8}$/.test(r.id || '') ? el('button', { type: 'button', class: 'sp-teamlink ellipsis', title: T('Open {team}', { team: r.name }), onclick: () => spTeamSheet(st.league, r.id, r) }, r.name) : el('span', { class: 'ellipsis' }, r.name),
+      r.clinch ? el('span', { class: 'tiny muted' }, r.clinch) : null), ...idx.map((k) => el('td', {}, r.cells[k])))))));
 }
 
 /* ---- the tile ---- */
@@ -73,17 +75,22 @@ tileDrawer('sports', {
   doc: 'setup.sports', every: 60_000,
   source: (d) => (d?.cur?.credit ? T(d.cur.credit) : ''), updated: (d) => d?.cur?.at,
   async load(a) {
+    if (a._view === 'ap') return { teams: [], cur: null, ap: await wget(`/api/w/rankings?league=${a._ap || 'ncaaf'}`, 10 * 60_000).catch((err) => ({ error: err.message })) };
     const teams = await spTeamsOf(a.t);
     a._i = Math.min(a._i || 0, Math.max(0, teams.length - 1));
     const cur = teams.length ? await spMore(teams[a._i]).catch((err) => ({ error: err.message })) : null;
     return { teams, cur };
   },
-  render(b, { teams, cur }, a, dr) {
+  render(b, { teams, cur, ap }, a, dr) {
+    /* Your teams, or the AP Top 25 (college football and basketball) */
+    b.append(drSeg([['mine', T('Your teams')], ['ap', T('AP Top 25')]], a._view === 'ap' ? 'ap' : 'mine', (k) => { a._view = k; dr.refresh(); }));
+    if (a._view === 'ap') return b.append(drSeg([['ncaaf', T('College football')], ['ncaab', T('College basketball')]], a._ap || 'ncaaf', (k) => { a._ap = k; dr.refresh(); }), spPoll(ap));
     if (!teams.length) return b.append(drEmpty(T('Pick your teams in Settings, or customize this tile.'), '#settings', T('Settings')));
     if (teams.length > 1) b.append(el('div', { class: 'sp-pick' }, teams.map((x, i) => el('button', { type: 'button', class: `chip${i === a._i ? ' on' : ''}`, onclick: () => { a._i = i; dr.refresh(); } }, teamBadge(x), ' ', x.name || x.abbr))));
     const d = cur || {};
     if (d.error && !d.last && !d.standings) return b.append(drEmpty(T('Scores are not loading right now.')));
     const me = d.team || teams[a._i];
+    const open = el('button', { type: 'button', class: 'btn small', onclick: () => spTeamSheet(d.league || teams[a._i].league, String(me.id || teams[a._i].id), me) }, icon('chevr', 14), T('Team page'));
     const grp = d.standings?.groups?.find((g) => g.mine), myRow = grp?.rows.find((r) => r.mine);
     const streak = myRow && d.standings.columns.findIndex((c) => c.key === 'streak') >= 0 ? myRow.cells[d.standings.columns.findIndex((c) => c.key === 'streak')] : null;
     const box = el('div', { class: 'sp-box' });   // a game's line score opens here
@@ -96,7 +103,7 @@ tileDrawer('sports', {
     };
     b.append(
       el('div', { class: 'sp-hero' }, spBadge(me), el('div', { class: 'grow' }, el('div', { class: 'sp-name' }, me.name || me.abbr), el('div', { class: 'small muted' }, [d.leagueName, d.team?.standing].filter(Boolean).join(' · '))),
-        el('div', { class: 'dr-kpis sp-kpis' }, drKpi(T('Record'), d.team?.record || (myRow ? `${myRow.cells[0]}-${myRow.cells[1]}` : '-')), streak && streak !== '-' ? drKpi(T('Streak'), streak) : null)),
+        el('div', { class: 'dr-kpis sp-kpis' }, drKpi(T('Record'), d.team?.record || (myRow ? `${myRow.cells[0]}-${myRow.cells[1]}` : '-')), streak && streak !== '-' ? drKpi(T('Streak'), streak) : null), open),
       d.live ? drSection(el('span', { class: 'row', style: 'gap:6px' }, el('span', { class: 'pill live' }, T('LIVE')), T('Now playing')), gameRow(d.live, 6), el('div', { class: 'sp-live' })) : null,
       d.last?.length ? drSection(T('Last {n} results', { n: d.last.length }), el('div', { class: 'sp-list' }, d.last.map((g) => spLastRow(g, showGame))), box) : null,
       d.next?.length ? drSection(T('Coming up'), el('div', { class: 'sp-list' }, d.next.map(spNextRow))) : d.scheduleError ? drSection(T('Coming up'), el('p', { class: 'small muted' }, T('The schedule isn\'t loading right now.'))) : null,
@@ -121,4 +128,48 @@ function spLineScore(s, g) {
       el('tbody', {}, s.teams.map((t) => el('tr', { class: g?.mine && t.side === g.mine ? 'mine' : null }, el('td', { class: 'team' }, teamBadge(t), el('span', {}, t.abbr || t.name)), ...Array.from({ length: n }, (_, i) => el('td', {}, t.lines[i] ?? '')), el('td', {}, el('b', {}, t.score ?? ''))))))) : null,
     s.stats?.length ? el('div', { class: 'dr-table-wrap', style: 'margin-top:10px' }, el('table', { class: 'dr-table sp-stats' }, el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', {}, s.teams[0].abbr || ''), el('th', {}, s.teams[1].abbr || ''))),
       el('tbody', {}, s.stats.map((x) => el('tr', {}, el('td', {}, T(x.label)), el('td', {}, x.away), el('td', {}, x.home)))))) : null);
+}
+
+/* ---- the AP Top 25 (22t-sports-teams.js) ---- */
+function spPoll(d) {
+  if (!d || d.error || !d.poll) return drEmpty(d?.error ? T('The AP poll isn\'t loading right now.') : T('No AP poll this week.'));
+  const p = d.poll;
+  const move = (x) => (x.move == null ? el('span', { class: 'sp-move new' }, T('New')) : x.move > 0 ? el('span', { class: 'sp-move up', title: T('Up {n}', { n: x.move }) }, `▲${x.move}`) : x.move < 0 ? el('span', { class: 'sp-move down', title: T('Down {n}', { n: -x.move }) }, `▼${-x.move}`) : el('span', { class: 'sp-move same' }, '–'));
+  return el('div', {}, el('p', { class: 'small muted', style: 'margin:10px 0' }, [p.name, p.week, p.date ? fmt(p.date, { month: 'short', day: 'numeric' }) : null].filter(Boolean).join(' · ')),
+    el('div', { class: 'sp-poll' }, p.ranks.map((x) => el(x.team.id ? 'button' : 'div', { type: x.team.id ? 'button' : null, class: 'sp-pollrow', onclick: x.team.id ? () => spTeamSheet(d.league, x.team.id, x.team) : null },
+      el('b', { class: 'sp-rank num' }, String(x.rank)), move(x), spBadge(x.team), el('span', { class: 'grow ellipsis sp-pollname' }, x.team.name, x.firstVotes ? el('span', { class: 'tiny muted' }, ` (${x.firstVotes})`) : null),
+      el('span', { class: 'tiny muted num' }, x.record || ''), el('span', { class: 'tiny muted num sp-pts' }, x.points != null ? T('{n} pts', { n: x.points }) : '')))),
+    p.others?.length ? el('p', { class: 'tiny muted', style: 'margin:10px 0 0' }, T('Also receiving votes: {list}', { list: p.others.slice(0, 12).map((o) => `${o.name}${o.points != null ? ` ${o.points}` : ''}`).join(', ') })) : null,
+    el('p', { class: 'tiny muted', style: 'margin:8px 0 0' }, d.credit ? T(d.credit) : ''));
+}
+/* ---- a team's page: any team, from the standings or the poll ---- */
+async function spTeamSheet(league, id, hint = {}) {
+  const body = el('div', { class: 'sp-page' }, drSkel ? drSkel(3) : null);
+  const m = modal(body, { title: hint.name || T('Team'), wide: true });
+  const d = await wget(`/api/w/teampage?league=${encodeURIComponent(league)}&id=${encodeURIComponent(id)}`, 10 * 60_000).catch((err) => ({ error: err.message }));
+  if (!m.isConnected) return;
+  if (!d || d.error) { body.replaceChildren(drEmpty(T('This team isn\'t loading right now.'))); return; }
+  const t = d.team || {}, games = d.season?.games || [], past = games.filter((g) => g.state === 'post').reverse(), now = games.find((g) => g.state === 'in'), next = games.filter((g) => g.state === 'pre');
+  const title = m.querySelector('h3'); if (title) title.textContent = t.name || hint.name || T('Team');
+  const vs = (g) => (g.mine === 'away' ? T('at {team}', { team: g.opp?.name || g.opp?.abbr || '' }) : T('vs {team}', { team: g.opp?.name || g.opp?.abbr || '' }));
+  const row = (g) => el('div', { class: `sp-row sp-game${g.canceled ? ' off' : ''}` }, g.result ? spRes(g.result) : g.state === 'in' ? el('span', { class: 'pill live' }, T('LIVE')) : el('span', { class: 'sp-when' }, g.tbd ? `${fmt(g.start, { weekday: 'short', month: 'short', day: 'numeric' })} · ${T('time to be set')}` : fmtWhen(g.start)),
+    el('span', { class: 'grow ellipsis' }, vs(g), g.week ? el('span', { class: 'tiny muted' }, ` · ${g.week}`) : null),
+    g.state !== 'pre' && g.us != null ? el('b', { class: 'num' }, `${g.us}-${g.them}`) : g.tv ? el('span', { class: 'pill' }, g.tv) : null,
+    g.state === 'post' ? el('span', { class: 'tiny muted' }, fmt(g.start, { month: 'short', day: 'numeric' })) : null);
+  const views = {
+    schedule: () => el('div', {}, now ? drSection(T('Now playing'), row(now)) : null,
+      next.length ? drSection(T('Coming up'), el('div', { class: 'sp-list' }, next.slice(0, 20).map(row))) : null,
+      past.length ? drSection(T('Results'), el('div', { class: 'sp-list' }, past.map(row))) : null,
+      !games.length ? el('p', { class: 'small muted' }, T('The schedule isn\'t loading right now.')) : null),
+    team: () => el('div', {}, drFacts([[T('Record'), t.record], ...(t.records || []).filter((r) => r.type !== 'total').map((r) => [T(r.label || r.type || ''), r.summary]), [T('Standing'), t.standing],
+      [T('Where they play'), t.venue ? [t.venue.name, t.venue.city].filter(Boolean).join(' · ') : null], [T('From'), t.location]]) || el('p', { class: 'small muted' }, T('Nothing more about this team right now.'))),
+    news: () => (d.news?.length ? el('div', { class: 'sp-news' }, d.news.map((n) => el('a', { class: 'sp-newsrow', href: safeHref(n.link), target: '_blank', rel: 'noopener noreferrer' }, el('b', {}, n.title), el('span', { class: 'tiny muted' }, [n.video ? T('Video') : null, n.published ? ago(n.published) : null].filter(Boolean).join(' · ')))))
+      : el('p', { class: 'small muted' }, d.newsError ? T('Headlines aren\'t loading right now.') : T('No headlines right now.'))),
+  };
+  const holder = el('div');
+  const draw = (k) => holder.replaceChildren(views[k]());
+  body.replaceChildren(el('div', { class: 'sp-hero' }, spBadge(t), el('div', { class: 'grow' }, el('div', { class: 'sp-name' }, t.rank ? el('span', { class: 'sp-rank-badge' }, `#${t.rank}`) : null, t.name || hint.name || ''), el('div', { class: 'small muted' }, [d.leagueName, t.standing].filter(Boolean).join(' · '))),
+    el('div', { class: 'dr-kpis sp-kpis' }, drKpi(T('Record'), t.record || (d.season ? `${d.season.tally.W}-${d.season.tally.L}${d.season.tally.T ? `-${d.season.tally.T}` : ''}` : '-')))),
+  drSeg([['schedule', T('Schedule|sports')], ['team', T('Team')], ['news', T('News')]], 'schedule', draw), holder, el('p', { class: 'tiny muted', style: 'margin:12px 0 0' }, d.credit ? T(d.credit) : ''));
+  draw('schedule');
 }

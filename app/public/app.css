@@ -1874,3 +1874,20 @@ button.tl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .wx-tile .days li { font-size: var(--fs-md); align-items: center; } .wx-tile .days li b { font-weight: 600; }
 .wx-foot { margin-top: auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; } .wx-more { color: var(--muted); }
 .wx-places { margin: 0 0 var(--sp-3); } .wx-places .wx-add { display: inline-flex; align-items: center; gap: 5px; border-style: dashed; }
+/* ---- Sports: team pages and the AP Top 25 (13s-sports.js) ---- */
+.sp-teamlink { border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-width: 0; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.sp-teamlink:hover { color: var(--accent); text-decoration-color: currentColor; } .sp-teamlink:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 4px; }
+.dr-seg + .dr-seg { margin-top: 8px; }
+.sp-poll { display: grid; gap: 4px; }
+.sp-pollrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: var(--r-sm); border: 1px solid transparent; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sp-pollrow:hover { border-color: var(--line-2); } .sp-pollrow:focus-visible { outline: none; box-shadow: var(--ring); }
+.sp-rank { width: 24px; text-align: right; font-size: var(--fs-md); } .sp-pollname { font-weight: 600; } .sp-pts { width: 64px; text-align: right; }
+.sp-move { width: 34px; font-size: var(--fs-xs); font-weight: 700; text-align: center; } .sp-move.up { color: var(--good); } .sp-move.down { color: var(--bad); } .sp-move.same { color: var(--faint); } .sp-move.new { color: var(--accent); }
+.sp-news { display: grid; gap: 6px; }
+.sp-newsrow { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--text); text-decoration: none; border: 1px solid transparent; }
+.sp-newsrow:hover { border-color: var(--line-2); } .sp-newsrow b { font-weight: 600; overflow-wrap: anywhere; }
+.sp-rank-badge { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 18%, transparent); font-size: var(--fs-sm); vertical-align: middle; }
+.sp-game.off { opacity: .55; text-decoration: line-through; }
+.sp-page .seg { margin: 12px 0 4px; }
+@media (max-width: 560px) { .sp-pts { display: none; } }
+#modal .sp-page h3.dr-h { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: var(--sp-4) 0 var(--sp-2); }
