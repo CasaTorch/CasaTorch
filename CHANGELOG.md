@@ -32,6 +32,14 @@ What changed in each CasaTorch version. The illustrated version, with links into
   page.
 - **Follow CasaTorch** in Settings › Help: YouTube, Reddit, X, Discord and Instagram. Help from other owners is now on
   the CasaTorch Discord.
+- **A finishing pass.** One set of spacing, type, corner and shadow sizes across the app; buttons, fields, chips and the
+  side bar answer the pointer the same way and show the same clear ring when you use the keyboard; cards have a soft
+  depth in dark and light; the page you're on is marked in the side bar; sheets and messages fade in instead of
+  popping (and stay still if your device asks for less motion); with a mouse, pages no longer shift sideways when a
+  scroll bar comes or goes. In setup, the Back and Next buttons sit on their own bar, so the page scrolling under them
+  never shows through.
+- The app test sheet and the "Add from Home Assistant" list show the shape of what's coming while they load, instead
+  of the word "Loading".
 
 ### App tests
 - **The path fits.** In an app's sheet the path drawing fits its box by itself (and again when the window changes size),
@@ -69,6 +77,18 @@ What changed in each CasaTorch version. The illustrated version, with links into
   goes out. Water and smoke still go out at once. A fridge or freezer no longer counts as "near freezing".
 - Setup no longer asks which alerts you want; the defaults are on Settings › Alerts. Running setup again keeps your
   alert rules.
+- **Several at once is one alert.** When a few cameras or devices stop answering together (a power cut, a switch that
+  restarted), phones get one alert - "3 cameras are not responding: Porch, Garage, Driveway" - instead of one each.
+  Each one is still on the Alerts tab straight away. Low batteries, network gear and servers group the same way. Water,
+  smoke, freezing and the internet going down never wait and never group. Turn it off in Settings › Alerts › Quiet
+  hours & daily summary.
+- **One alert, not two.** The same alert from two places (say Ring and Home Assistant both reporting the doorbell)
+  within two minutes is kept once. Safety alerts are never merged.
+- **Nothing lost to quiet hours.** What quiet hours held back from a phone now arrives as one summary when they end
+  ("While quiet hours were on: 4 alerts"). Water, smoke and freezing always break through, as before. You can turn the
+  summary off in Settings › Alerts.
+- **Problems that fixed themselves aren't unread.** In the inbox, a device that answers again, a battery that was
+  changed, or a "Cleared" note no longer counts as unread.
 
 ### Easier to use
 - **Settings is in five groups:** Home, Alerts, Devices, Security and System, each with a short description. Long pages
@@ -126,6 +146,17 @@ What changed in each CasaTorch version. The illustrated version, with links into
   "no" (304) before compressing anything, so a screen left on Home moves about a third less data and the box does less
   work (in the demo house, 26 of 34 refreshes over two minutes came back as "not changed").
 - The Photo reel's list of photos is kept in memory instead of being read from the disk for every tile.
+- **Steady over weeks of running.** A screen that stops reading live updates (a tablet whose Wi-Fi froze, a laptop
+  asleep with CasaTorch open) no longer makes CasaTorch keep every update for it; it is closed after a minute and opens
+  again when it wakes. One timer now keeps every screen's connection alive instead of one per screen.
+- **Cameras rest when nobody's looking.** With no screen open, cameras nobody is watching are asked for a picture every
+  4 minutes instead of every minute (a picture is still never more than 5 minutes old when you look). Pictures kept in
+  memory are capped at 64 MB.
+- Sensor history forgets a device that hasn't reported for a day, so a replaced or renamed sensor no longer takes a
+  place a new one needs. A few other lists kept in memory are now capped.
+- The timeline draws the newest 120 events first, with Show more for the rest, and only draws the days on screen.
+- A new soak test (`tools/soak.mjs`) runs CasaTorch with a busy Home Assistant, 20 screens and six cameras for ten
+  minutes and checks that memory stays flat.
 
 ### Look
 - Phones: every page's title and the inbox bell share one row, with the page's buttons under them (a long subtitle
