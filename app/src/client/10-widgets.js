@@ -390,20 +390,34 @@ const CAMS = new Map();
 const camEvery = (d) => Math.max(1000, d.provider === 'camera' ? 1000 : d.every || (d.provider === 'ring' ? 4000 : d.provider === 'ha' ? 2000 : 2000));   // the integration's own pace (cameras on your network: every second)
 const CAM_SIZES = [240, 360, 480, 720, 1080, 1440];
 /** The picture height a box needs in real pixels (the next size up, so it is never stretched). */
-const camPx = (box) => { const h = Math.max(120, box?.clientHeight || 270) * Math.min(3, window.devicePixelRatio || 1); return CAM_SIZES.find((s) => s >= h) || 1440; };
+const camPx = (box) => camStillPx(box?.clientWidth, box?.clientHeight, window.devicePixelRatio || 1, CAM_SIZES);   // by width too: a wide, short tile crops a 16:9 picture (10b-camhealth.js)
 const snapSized = (d, px) => { const u = snapUrl(d); return d.source === 'frigate' ? `${u}${u.includes('?') ? '&' : '?'}h=${px}` : u; };
-/* Live in the grid: Frigate cameras play their small stream while the tile is on screen - up to 4 at once on a
-   computer, 2 on a phone (none with Data Saver on); the rest keep a new picture every second. */
-const camLiveCap = () => (navigator.connection?.saveData ? 0 : (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 760 || (navigator.hardwareConcurrency || 4) <= 2 ? 2 : 4));
+/* Live in the grid: Frigate cameras play while the tile is on screen - up to 4 at once on a computer or a tablet,
+   2 on a phone or a slow device (none with Data Saver on); the rest keep a new picture every second. Each tile asks
+   for the stream that fits its real pixels (camTileQ): a small tile the camera's small stream, so a tablet showing
+   a wall isn't decoding a dozen full-size streams. */
+const camLiveCap = () => (navigator.connection?.saveData ? 0 : (window.innerWidth < 760 || (navigator.hardwareConcurrency || 4) <= 2 ? 2 : 4));
+/** The stream a live tile should have now: by its width in real pixels (camQuality, 10b-camhealth.js); a camera wall in
+    full screen with up to four cameras always the main streams. */
+const camTileQ = (c) => {
+  if ((c.role || 'tile') === 'full') return 'main';
+  let w = 0, n = 0;
+  try { w = c.wrap.getBoundingClientRect().width; } catch { /* not laid out */ }
+  for (const x of CAMS.values()) if (x.live) n += 1;
+  return camQuality({ cssWidth: w, dpr: window.devicePixelRatio || 1, tiles: n, apple: camAppleTouch() });
+};
 const camLiveTile = (d) => (!!d.stream && d.provider === 'camera') || d.liveVia === 'frigate';   // Frigate's cameras, and Home Assistant's that Frigate's go2rtc also has (29h-camauto.js)
 function camLive(c, on) {
   if (!camLiveTile(c.d)) return;
   if (on && !c.live) {
     if ([...CAMS.values()].filter((x) => x.live).length >= (c.boost ? camLiveCap() * 2 + 1 : camLiveCap())) return;   // the Security wall with Live video on: more at once (small streams over one socket each - no MJPEG pile-up)
     c.live = true;
-    c.player = camPlay(c.d, { role: c.role || 'tile', video: c.video, img: c.mjpeg, onState: (st) => {   // a camera wall in full screen plays the main streams (24w-camwalls.js)
+    c.player = camPlay(c.d, { role: c.role || 'tile', q: () => camTileQ(c), video: c.video, img: c.mjpeg, onState: (st) => {   // a camera wall in full screen plays the main streams (24w-camwalls.js)
       if (!c.live) return;
-      if (st.state === 'playing') { if (!c.playing) { c.playing = st.kind; c.wrap.classList.add('cam-live'); c.wrap.classList.toggle('cam-live-img', st.kind === 'mjpeg'); c.wrap.classList.remove('cam-wait', 'cam-err'); c.age.textContent = ''; } }
+      if (st.state === 'playing') {
+        if (!c.playing) { c.wrap.classList.add('cam-live'); c.wrap.classList.remove('cam-wait', 'cam-err'); c.age.textContent = ''; }
+        if (c.playing !== st.kind) { c.playing = st.kind; c.wrap.classList.toggle('cam-live-img', st.kind === 'mjpeg'); }   // a restart may have moved on to another way
+      }
       else if (st.state === 'none') { camLive(c, false); c.liveFailed = Date.now(); camFetch(c, true); }
     } });
   } else if (!on && c.live) { c.live = false; c.playing = null; c.player?.stop(); c.player = null; c.wrap.classList.remove('cam-live', 'cam-live-img'); }
@@ -427,7 +441,8 @@ async function camFetch(c, force = false) {
     const url = URL.createObjectURL(await r.blob());
     // the new picture fades in over the old one, then takes its place: no flash, no blank frame
     c.fade.src = url;
-    await (c.fade.decode ? c.fade.decode() : new Promise((ok, no) => { c.fade.onload = ok; c.fade.onerror = no; }));
+    try { await (c.fade.decode ? c.fade.decode() : new Promise((ok, no) => { c.fade.onload = ok; c.fade.onerror = no; })); }
+    catch (e) { c.fade.removeAttribute('src'); URL.revokeObjectURL(url); throw e; }   // a picture that won't decode: let it go (it used to stay in memory for good)
     const old = c.url; c.url = url; c.etag = r.headers.get('ETag');
     if (c.wrap.classList.contains('cam-wait')) { c.img.src = url; c.wrap.classList.remove('cam-wait'); }
     else {
@@ -453,8 +468,32 @@ setInterval(() => {
     // a camera no page shows any more (another tab, or it was removed): after a minute, let its picture go
     if (!c.gone) c.gone = now; else if (now - c.gone > 60_000 && !c.busy) { camSeen?.unobserve(c.wrap); if (c.url) URL.revokeObjectURL(c.url); CAMS.delete(id); }
   }
+  if (now - camWake.at >= 2000) { camWake.at = now; camWakeSync(); }   // a camera wall that came or went
 }, 400);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) for (const c of CAMS.values()) if (c.wrap.isConnected) camFetch(c); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) for (const c of CAMS.values()) if (c.wrap.isConnected) camFetch(c); camWakeSync(); });
+/* Keep the screen on while the Cameras tab or a camera wall is showing (Screen Wake Lock: Safari 16.4+, Chrome; the
+   Permissions-Policy allows it for this site). Let go on any other page and whenever the page is hidden (the browser
+   drops it then anyway); asked for again on the way back. A browser that wants a tap first gets the next tap. Panel
+   mode keeps its own (01-ui.js). camWake.state: off | on | refused | unsupported. */
+const camWake = { lock: null, pending: false, state: 'off', at: 0 };
+const camWakeWanted = () => !document.hidden && (/^#cameras(\/|$)/.test(location.hash) || [...document.querySelectorAll('.cw-body .cam')].some((n) => n.offsetParent !== null));
+function camWakeSync() {
+  if (!camWakeWanted()) {
+    if (camWake.lock) { const l = camWake.lock; camWake.lock = null; l.release().catch(() => {}); }
+    camWake.state = 'off'; return;
+  }
+  if (camWake.lock || camWake.pending || camWake.state === 'refused') return;
+  if (!navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') { camWake.state = 'unsupported'; return; }
+  camWake.pending = true;
+  navigator.wakeLock.request('screen').then((l) => {
+    camWake.pending = false;
+    if (!camWakeWanted()) { l.release().catch(() => {}); return; }
+    camWake.lock = l; camWake.state = 'on';
+    l.addEventListener('release', () => { if (camWake.lock === l) { camWake.lock = null; camWake.state = 'off'; } }, { once: true });
+  }, () => { camWake.pending = false; camWake.state = 'refused'; });
+}
+document.addEventListener('pointerdown', () => { if (camWake.state === 'refused') { camWake.state = 'off'; camWakeSync(); } }, { passive: true });
+window.addEventListener('hashchange', () => setTimeout(camWakeSync, 300));
 /* camView(d, { live }): live true (the Security wall's "Live video: on") lets more cameras play at once. */
 function camView(d, o = {}) {
   let c = CAMS.get(d.id);
@@ -499,9 +538,9 @@ function camStage(d) {
     setTimeout(tick, 1000);
   };
   tick();
-  const player = camPlay(d, { role: 'full', video, img: mjpeg, onState: (st) => {
+  const player = camPlay(d, { role: 'full', video, img: mjpeg, keepTrying: true, onState: (st) => {
     if (stopped) return;
-    if (st.state === 'trying') { if (!playing) badge.textContent = T('Connecting…'); return; }
+    if (st.state === 'trying') { badge.textContent = playing && st.restart ? T('Reconnecting…') : playing ? badge.textContent : T('Connecting…'); return; }   // a restart keeps the last frame up
     if (st.state === 'playing') {
       playing = true; stage.classList.add('is-live'); stage.classList.toggle('is-img', st.kind === 'mjpeg');
       badge.textContent = st.latency != null && st.latency >= 0.3 && st.kind !== 'mjpeg' ? T('LIVE · {s} s', { s: st.latency < 10 ? st.latency.toFixed(1) : Math.round(st.latency) }) : T('LIVE');

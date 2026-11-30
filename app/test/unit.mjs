@@ -1198,6 +1198,7 @@ await (await import('./makers-unit.mjs')).default(t);   // Security Center "Who 
 await (await import('./support-unit.mjs')).default(t);
 await (await import('./ask-unit.mjs')).default(t);   // Home AI Agent: charts, no HTML from answers, safety rule, sources, tools, the loop end to end (ask-unit.mjs)
 await (await import('./camlive-unit.mjs')).default(t);
+await (await import('./camhealth-unit.mjs')).default(t);   // live camera health: the watchdog's rules, catching up, trimming, the stream that fits a tile; the relays' limits and timeouts (camhealth-unit.mjs)
 await (await import('./camauto-unit.mjs')).default(t);   // cameras that set themselves up: one tile per camera, new ones found, matched to Frigate, Frigate's file changed safely, camera walls (camauto-unit.mjs)
 await (await import('./discover-unit.mjs')).default(t);
 await (await import('./discover-unit.mjs')).cleanupTests(t);
