@@ -304,8 +304,9 @@ function deviceDrawer(d, { fromHash = false } = {}) {
         : el('div', { class: 'row wrap', style: 'gap:6px' }, devControls(dev, 'xl', () => sync()).filter((x) => !x.title));
       b.append(
         el('div', { class: 'row', style: 'gap:14px;align-items:center' }, el('span', { class: 'ic big' }, icon(devIconName(dev), 28)), el('div', { class: 'grow' }, el('div', { class: 'dr-big', style: 'font-size:30px' }, devHeadline(dev) || ''), el('div', { class: 'small muted' }, devMeta(dev, false))),
-          dev.online === false ? el('span', { class: 'pill' }, T('offline')) : null),
-        dev.online === false ? el('p', { class: 'small muted', style: 'margin:0' }, T('This device isn\'t answering right now, so its controls are hidden.')) : drSection(T('Controls'), controls),
+          dev.onHold ? el('span', { class: 'pill hold-pill' }, icon('pause', 11), T('On hold')) : dev.online === false ? el('span', { class: 'pill' }, T('offline')) : null),
+        dev.online === false ? el('p', { class: 'small muted', style: 'margin:0' }, dev.onHold ? T('On hold - taken offline on purpose. The hold ends by itself when it\'s back.') : T('This device isn\'t answering right now, so its controls are hidden.')) : drSection(T('Controls'), controls),
+        typeof holdCanEdit === 'function' && holdCanEdit() && dev.online === false && !dev.onHold && dev.water == null && dev.smoke == null && !['lock', 'alarm'].includes(dev.kind) ? el('button', { class: 'btn small', style: 'justify-self:start', onclick: () => holdDialog({ device: dev.id, name: dev.name }, () => dr.refresh?.()) }, icon('pause', 14), T('Hold - I took it offline')) : null,
         hist ? drSection(T('The last 24 hours'), drHistChart(hist, dev)) : shFieldOf(dev) ? drSection(T('The last 24 hours'), el('p', { class: 'small muted', style: 'margin:0' }, T('The chart fills in as readings come in.'))) : null,
         drSection(T('Details'), devFacts(dev, hist)),
         typeof alertDeviceLink === 'function' && !S.status?.demo ? el('div', {}, alertDeviceLink(dev)) : null,

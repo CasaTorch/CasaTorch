@@ -52,17 +52,22 @@ async function alertConditions() {
     // "Not responding": every device CasaTorch reaches itself, but from Home Assistant only the ones that
     // matter (cameras, locks, thermostats, leak and smoke sensors) - a big Home Assistant always has some
     // unplugged gadget, and that must not bury the real alerts. Cameras are their own type (Security).
-    if (d.online === false && d.kind === 'camera') camsOff.push(d);
-    else if (d.online === false && (d.provider !== 'ha' || ['lock', 'climate'].includes(d.kind) || d.water != null || d.smoke != null)) offline.push(d);
+    // On hold ("I took it offline", 40h-holds.js): not "not responding" - never a leak or smoke sensor, a lock or an alarm.
+    const onHold = typeof holdQuiets === 'function' && holdQuiets(`${d.kind === 'camera' ? 'camoff' : 'offline'}:${d.id}`);
+    if (d.online === false && d.kind === 'camera') { if (!onHold) camsOff.push(d); }
+    else if (d.online === false && !onHold && (d.provider !== 'ha' || ['lock', 'climate'].includes(d.kind) || d.water != null || d.smoke != null)) offline.push(d);
     // a fridge or freezer has its own limits (Home); it isn't "near freezing"
     if (cfg('temp').on && d.tempC != null && !isFridge(d) && (d.tempC < cfg('temp').low || d.tempC > cfg('temp').high)) add(`temp:${d.id}`, { severity: 'warning', title: `${d.name} is ${d.tempC < cfg('temp').low ? 'near freezing' : 'very hot'}`, source: d.provider });
     for (const f of alertDeviceFinds(d, cfg)) add(f.id, f);   // a door left open, a fridge too warm
   }
-  if (cfg('offline').on) for (const d of offline.slice(0, 10)) add(`offline:${d.id}`, { severity: 'warning', title: `${d.name} is not responding`, name: d.name, source: d.provider });
-  if (cfg('camoff').on) for (const d of camsOff.slice(0, 10)) add(`camoff:${d.id}`, { severity: 'warning', title: `${d.name} is not responding`, name: d.name, source: d.provider });
+  const canHold = (d) => typeof holdSafetyDevice === 'function' && !holdSafetyDevice(d);   // "Hold - I took it offline" offered (40h-holds.js)
+  if (cfg('offline').on) for (const d of offline.slice(0, 10)) add(`offline:${d.id}`, { severity: 'warning', title: `${d.name} is not responding`, name: d.name, source: d.provider, ...(canHold(d) ? { holdable: true } : {}) });
+  if (cfg('camoff').on) for (const d of camsOff.slice(0, 10)) add(`camoff:${d.id}`, { severity: 'warning', title: `${d.name} is not responding`, name: d.name, source: d.provider, ...(canHold(d) ? { holdable: true } : {}) });
   const disk = alertDiskNow(); if (disk) add(disk.id, disk);
   if (typeof monitorAlerts === 'function') for (const m of monitorAlerts()) add(m.id, m);   // the server monitor (Pro)
-  if (typeof networkAlerts === 'function') for (const m of networkAlerts()) add(m.id, m);   // network monitoring (Pro)
+  const netRaw = typeof networkAlerts === 'function' ? networkAlerts() : [];
+  for (const m of netRaw) if (!(typeof holdQuiets === 'function' && holdQuiets(m.id))) add(m.id, m);   // network monitoring (Pro); gear on hold left out (40h-holds.js)
+  if (typeof holdsTick === 'function') try { holdsTick(devices, netRaw); } catch { /* holds never stop the alerts */ }   // a held device that's back: its hold ends
   if (typeof securityAlerts === 'function') for (const m of securityAlerts()) add(m.id, m);
   if (typeof appTestAlerts === 'function') for (const m of appTestAlerts()) add(m.id, m);
   if (typeof rainWindowAlerts === 'function') for (const m of await rainWindowAlerts()) add(m.id, m);   // a window open while it rains (50l-live3d.js)   // app tests (Pro)   // Security Center: new devices, risky open ports
@@ -74,14 +79,14 @@ async function alertConditions() {
   /* "Mark resolved": stays off the list while the problem is still there; counts again once it has cleared. */
   const resolved = (alerts.resolved ||= {});
   for (const id of Object.keys(resolved)) { if (found[id]) delete found[id]; else delete resolved[id]; }
+  /* The leak alarm on every screen and the speakers (78a-alarms.js) rides on these same leak alerts: one alert, not
+     two - its push goes out below as always, and Dismiss on a screen is "Got it" for it. Water never waits. */
+  if (typeof leakCheck === 'function') try { leakCheck(Object.values(found)); } catch { /* the alerts themselves matter more */ }
   const now = nowIso();
   /* "For longer than N minutes" (a door left open, a device or the internet down): it counts once it has lasted
      that long. Water and smoke never wait. */
   const held = (alerts.held ||= {});
   for (const id of Object.keys(held)) if (!found[id]) delete held[id];
-  /* The leak alarm on every screen and the speakers (78a-alarms.js) rides on these same leak alerts: one alert, not
-     two - its push goes out below as always, and Dismiss on a screen is "Got it" for it. Water never waits. */
-  if (typeof leakCheck === 'function') try { leakCheck(Object.values(found)); } catch { /* the alerts themselves matter more */ }
   for (const id of Object.keys(found)) {
     const hm = alertHoldMin(id); if (!hm || alerts.open[id]) { delete held[id]; continue; }
     held[id] ||= now;
@@ -141,18 +146,18 @@ async function alertConditions() {
   alerts.open = found; saveAlerts();
 }
 setInterval(() => { if (isConfigured() && !isDemo()) alertConditions().catch(() => {}); }, 60_000).unref?.();
+/* A leak sensor that just changed (Home Assistant tells CasaTorch at once, 34-live.js): look now, not at the next minute. */
+let alertSoonT = null;
+const alertConditionsSoon = () => { if (alertSoonT || !isConfigured() || isDemo()) return; alertSoonT = setTimeout(() => { alertSoonT = null; alertConditions().catch(() => {}); }, 2000); alertSoonT.unref?.(); };
 /* What this person sees: kinds they turned off "In the app" are left out (safety never is); each alert says its kind,
    its device, and what wall panels do with it (show, or say it out loud). */
 app.get('/api/alerts', (req, res, next) => {
   if (isDemo()) return next();
   const rank = { critical: 0, warning: 1, notice: 2, info: 3, ok: 4 }, ctx = { rules: alertRulesHouse(), user: alertRulesUser(alertUserKey(req)), pro: !!proStatus().pro, target: null };
-/* A leak sensor that just changed (Home Assistant tells CasaTorch at once, 34-live.js): look now, not at the next minute. */
-let alertSoonT = null;
-const alertConditionsSoon = () => { if (alertSoonT || !isConfigured() || isDemo()) return; alertSoonT = setTimeout(() => { alertSoonT = null; alertConditions().catch(() => {}); }, 2000); alertSoonT.unref?.(); };
   const view = (a) => { if (!alertForReq(a, req) || !alertTypeAllows(a)) return null; const d = alertDecide(a, { ...ctx, device: alertDevCtx(a) }); return d.app && !(req.user?.panel && d.panel === 'off') ? { ...a, kind: a.kind || d.kind, alertKind: d.kind, device: d.device, safety: d.safety, panel: d.panel, sound: d.sound } : null; };
   const now = Object.values(alerts.open).sort((a, b) => rank[a.severity] - rank[b.severity]).map(({ pushes, lastPush, ...a }) => { const v = view(a); return v && { ...v, repeating: alertRepeats(a), ...(alertSnoozed(a) ? {} : { snoozed: undefined }) }; }).filter(Boolean);
   const all = alerts.events.slice(0, 160).map(view), recent = all.filter(Boolean).slice(0, 100);
-  res.json({ now, recent, hidden: all.length - all.filter(Boolean).length });
+  res.json({ now: now.map((x) => (/^netdev:/.test(x.id) ? { ...x, holdable: true } : x)), recent, hidden: all.length - all.filter(Boolean).length, holds: typeof holdsView === 'function' ? holdsView() : [] });
 });
 /* "Got it": stops the reminders for this alert. It stays on the list until the problem clears. History entries
    (a doorbell press) can be marked "Got it" too. */

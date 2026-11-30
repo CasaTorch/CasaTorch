@@ -12,9 +12,10 @@ const alSevDot = (s) => (s === 'ok' ? 'good' : s === 'critical' ? 'bad' : 'warn'
 pageTile({ id: 'al-now', page: 'alerts', auto: true, title: 'Right now', icon: 'bell', blurb: 'What needs you at this moment', size: [6, 1], render(b, ctx, size) {
   const a = ctx.data.alerts || {};
   if (size.tier === 's' && a.now?.length) return pgPut(b, el('div', { class: 'en-stat' }, el('div', { class: 'en-val sm' }, String(a.now.length)), el('div', { class: 'en-sub' }, T(a.now.length === 1 ? 'needs you now' : 'need you now'))), el('div', { class: 'small ellipsis' }, alertTitle(a.now[0])));
-  if (!a.now?.length) return pgPut(b, el('div', { class: 'row' }, el('span', { class: 'dot good' }), T('All clear - nothing needs you.')));
+  const held = typeof holdList === 'function' ? holdList(a.holds, () => ctx.refresh?.()) : null;   // on hold - taken offline on purpose (37c-holds.js)
+  if (!a.now?.length) return pgPut(b, el('div', { class: 'row' }, el('span', { class: 'dot good' }), T('All clear - nothing needs you.')), held);
   pgPut(b, (a.now || []).map((x) => el('div', { class: `alert ${x.severity}` }, el('div', { class: 'grow' }, el('b', {}, alertTitle(x)), el('div', { class: 'small muted' }, [srcName(x.source), x.since ? T('since {when}', { when: fmtWhen(x.since) }) : '', x.acked ? T('{name} has it ({time})', { name: x.acked.by, time: fmtTime(x.acked.at) }) : ''].filter(Boolean).join(' · '))),
-    alertActions(x, ctx))));   // Got it, snooze, resolve, mute the device (37a-alert-rules.js)
+    alertActions(x, ctx))), held);   // Got it, snooze, resolve, mute the device (37a-alert-rules.js)
 } });
 pageTile({ id: 'al-recent', page: 'alerts', auto: true, title: 'Recent', icon: 'list', blurb: 'Everything that happened lately, newest first', size: [6, 1],
   options: [{ key: 'n', type: 'select', label: 'How many', numeric: true, choices: [[0, 'As many as fit the size'], [10, '10'], [25, '25'], [50, '50']], default: 0 }], render(b, ctx, size) {

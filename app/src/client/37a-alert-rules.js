@@ -266,6 +266,8 @@ function alertSheet(x, ctx) {
       if (x.safety) { if (!confirm(T('Snooze a safety alert? You won\'t be reminded about it until the snooze ends.'))) return; body2.confirm = true; }
       try { await post(`/api/alerts/${encodeURIComponent(x.id)}/snooze`, body2); done(T('Snoozed')); } catch (err) { toast(err.message, 5000); }
     } }, T('Snooze')))) : null,
+    open && x.holdable && holdCanEdit() ? el('div', { class: 'ar-field' }, el('div', { class: 'grow' }, el('div', {}, T('Hold - I took it offline')), el('div', { class: 'tiny muted' }, T('No offline alerts or counts for it until it\'s back - then the hold ends by itself.'))),
+      el('button', { class: 'btn small', onclick: () => { m.remove(); holdDialog({ alert: x.id, name: x.name || alertTitle(x) }, () => ctx?.refresh?.()); } }, icon('pause', 14), T('Hold'))) : null,
     open ? el('div', { class: 'ar-field' }, el('div', { class: 'grow' }, el('div', {}, T('Mark resolved')), el('div', { class: 'tiny muted' }, T('Takes it off the list. If the problem is still there, it stays quiet until it clears and happens again.'))),
       el('button', { class: 'btn small', onclick: async () => { try { await post(`/api/alerts/${encodeURIComponent(x.id)}/resolve`); done(T('Marked resolved')); } catch (err) { toast(err.message); } } }, icon('checkc', 14), T('Resolve'))) : null,
     !x.acked && !open ? el('div', { class: 'ar-field' }, el('div', { class: 'grow' }, T('Got it')), el('button', { class: 'btn small', onclick: async () => { try { await post(`/api/alerts/${encodeURIComponent(x.id)}/ack`); done(T('Got it')); } catch (err) { toast(err.message); } } }, icon('check', 14), T('Got it'))) : null,

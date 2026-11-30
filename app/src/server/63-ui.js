@@ -40,7 +40,7 @@ app.get('/api/status-bar', async (_req, res) => {   // (was /api/connections, wh
   add('internet', 'Internet', inet?.online ? 'ok' : 'down', inet?.online ? (inet.speed ? `${Math.round(inet.speed.downMbps)} Mbps` : inet.provider) : 'offline');
   const errs = new Map((dev?.errors || []).map((e) => [e.provider, e.error]));
   const devs = dev?.devices || [];
-  const prov = (id, name, on, list) => { if (!on) return; const ds = devs.filter(list); const bad = ds.filter((d) => d.online === false).length; add(id, name, errs.has(id) ? 'down' : bad ? 'warn' : 'ok', errs.get(id) || (bad ? `${ds.length - bad} of ${ds.length} online` : `${ds.length}`)); };
+  const prov = (id, name, on, list) => { if (!on) return; const ds = devs.filter(list); const bad = ds.filter((d) => d.online === false && !(typeof holdOf === 'function' && holdOf(d.id))).length; add(id, name, errs.has(id) ? 'down' : bad ? 'warn' : 'ok', errs.get(id) || (bad ? `${ds.length - bad} of ${ds.length} online` : `${ds.length}`)); };
   prov('ha', 'Home Assistant', !!config.homeAssistant?.url, (d) => d.provider === 'ha');
   prov('hue', 'Hue', !!config.hue?.username, (d) => d.provider === 'hue');
   prov('shelly', 'Shelly', (config.shelly || []).length, (d) => d.provider === 'shelly');

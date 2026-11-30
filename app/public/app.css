@@ -1890,4 +1890,10 @@ button.tl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .sp-game.off { opacity: .55; text-decoration: line-through; }
 .sp-page .seg { margin: 12px 0 4px; }
 @media (max-width: 560px) { .sp-pts { display: none; } }
+/* ---- Holds: taken offline on purpose (37c-holds.js) ---- */
+.hold-list { display: grid; gap: 6px; margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+.hold-h { display: flex; align-items: center; gap: 6px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.hold-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); }
+.hold-ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--surface-3); color: var(--muted); }
+.pill.hold-pill { background: color-mix(in srgb, var(--accent-2) 16%, transparent); color: var(--text); } .pill.hold-pill svg { width: 11px; height: 11px; }
 #modal .sp-page h3.dr-h { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: var(--sp-4) 0 var(--sp-2); }

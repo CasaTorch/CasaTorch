@@ -77,6 +77,7 @@ async function houseDevices() {
   const { show, hidden } = cameraSort(r.devices);
   r.devices = r.devices.filter((d) => d.kind !== 'camera' || show.has(d.id));
   r.hiddenCameras = hidden;
+  if (typeof holdsMark === 'function') r.devices = holdsMark(r.devices);   // "On hold" - taken offline on purpose (40h-holds.js)
   return r;
 }
 /* Which cameras show: each physical camera once. The same camera often arrives several ways - Frigate directly, Frigate

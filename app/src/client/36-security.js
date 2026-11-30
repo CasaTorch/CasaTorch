@@ -65,7 +65,7 @@ function doorsCard(devs, redraw, size = { tier: 'l' }) {
 }
 function alarmCard(devs, redraw, size = { tier: 'l' }) {
   const alarms = devs.filter((d) => d.kind === 'alarm'), safety = devs.filter((d) => d.smoke != null || d.water != null);
-  const cams = devs.filter((d) => d.kind === 'camera'), off = cams.filter((d) => d.online === false);
+  const cams = devs.filter((d) => d.kind === 'camera'), off = cams.filter((d) => d.online === false && !d.onHold);
   const card = el('div', { class: 'sec-body' });
   if (size.tier === 's') { const bad = safety.filter((d) => d.smoke || d.water).length + off.length; card.append(el('div', { class: `sec-sum ${bad ? 'warn' : 'ok'}` }, icon('shield', 18), alarms.length ? `${alarms[0].name}: ${devMeta(alarms[0])}` : bad ? T('{n} things to look at', { n: bad }) : T('All clear'))); return card; }
   for (const a of alarms) { const box = el('div', { class: 'secalarm' }); box.append(el('b', {}, a.name), ...window.CasaControls.build(a, { units: S.units, act: (x, v) => { secAct(a, x, v); setTimeout(redraw, 1500); } })); card.append(box); }

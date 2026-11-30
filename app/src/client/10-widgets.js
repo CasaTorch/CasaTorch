@@ -186,7 +186,7 @@ function devMeta(d, compact) {
   return [d.on != null && !['sensor', 'climate'].includes(d.kind) ? (d.kind === 'media' ? (d.playing ? (d.title || T('Playing')) : d.on ? T('Paused') : T('Off')) : d.on ? T('On') : T('Off')) : null, d.brightness && d.on ? `${d.brightness}%` : null, d.percent && d.on ? `${d.percent}%` : null,
     d.powerW != null ? `${Math.round(d.powerW)} W` : null, d.tempC != null ? tempOf(d.tempC) : null, d.targetC != null ? T('set {temp}', { temp: tempOf(d.targetC) }) : null, d.humidity != null ? `${d.humidity}%` : null,
     d.open != null ? (d.open ? T('Open|state') : T('Closed')) : null, d.water != null ? (d.water ? T('WATER!') : T('Dry|leak')) : null, d.motion != null ? (d.motion ? T('Motion') : T('Clear|sensor')) : null, d.smoke != null ? (d.smoke ? T('SMOKE!') : T('Clear|sensor')) : null,
-    d.locked != null ? (d.locked ? T('Locked') : T('Unlocked')) : null, d.battery != null && !compact ? T('battery {n}%', { n: d.battery }) : null, d.online === false ? T('offline') : null].filter(Boolean).join(' · ');
+    d.locked != null ? (d.locked ? T('Locked') : T('Unlocked')) : null, d.battery != null && !compact ? T('battery {n}%', { n: d.battery }) : null, d.online === false ? (d.onHold ? T('On hold') : T('offline')) : null].filter(Boolean).join(' · ');
 }
 /* Devices with more than on/off (dimming, colour, speed, volume, thermostats, blinds, locks, alarms...)
    open a sheet with every control (public/device-controls.js, shared with the 3D Home). */
