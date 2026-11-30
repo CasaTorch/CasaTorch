@@ -34,7 +34,7 @@ const STEPS = [
   ['3d-compat', APP, ['test/floorplan-compat-browser.cjs'], true],   // the 3D home on older browsers (about 1 min on a software GPU)
   ['3d-perf', APP, ['test/floorplan-perf-budget.cjs'], true],       // the 3D home's draw-call/triangle budget (1-3 min)
   ['remote-sim', ROOT, ['tools/test-remote-sim.mjs'], true],   // over a slow (150 ms), flaky link: never a blank page, tab switches within 1 s from the last answers, reconnects (about 30 s)
-  ['layout', APP, ['test/layout-text-check.cjs'], true, 900_000],   // no text squeezed into a narrow column (or cut to a few letters) on any page, Settings section or main sheet, 4 sizes x dark/light, with screenshots; switching pages lands at the top (about 7 min)
+  ['layout', APP, ['test/layout-text-check.cjs'], true, 1_500_000],   // no text squeezed into a narrow column (or cut to a few letters) on any page, Settings section or main sheet, 6 sizes (iPad landscape and portrait among them) x dark/light, with screenshots; switching pages lands at the top (about 11 min)
 ];
 
 const run = (name, cwd, argv, limitMs) => new Promise((ok) => {

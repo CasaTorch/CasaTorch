@@ -490,10 +490,11 @@ a { text-underline-offset: 2px; text-decoration-thickness: from-font; }
 .report .rmore summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 
 /* Server monitor */
-.srvs { display: grid; } .srv { display: grid; grid-template-columns: auto minmax(0, 1fr) 240px 150px auto; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.srvs { display: grid; container-type: inline-size; } .srv { display: grid; grid-template-columns: auto minmax(0, 1fr) 240px 150px auto; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .srv:first-child { border-top: 0; } .srv-num { display: grid; justify-items: end; min-width: 84px; } .srv-num b { font-variant-numeric: tabular-nums; }
 .tickstrip { display: flex; gap: 1px; height: 18px; align-items: stretch; justify-content: flex-end; overflow: hidden; } .tickstrip i { width: 3px; border-radius: 1px; background: var(--good); opacity: .65; } .tickstrip i.down { background: var(--bad); opacity: 1; }
 @media (max-width: 760px) { .srv { grid-template-columns: auto minmax(0, 1fr) auto auto; } .tickstrip { display: none; } }
+@container (max-width: 640px) { .srv { grid-template-columns: auto minmax(0, 1fr) auto auto; } .srv .tickstrip { display: none; } }   /* a narrow tile or drawer at any screen size: the name and address keep their room */
 
 /* Network monitoring */
 .netrows { display: grid; } .netrow { padding: 12px 0; border-top: 1px solid var(--line); } .netrow:first-child { border-top: 0; }
@@ -1201,7 +1202,7 @@ div.field { margin: 10px 0; } div.field > span:first-child { display: block; col
 .ar-phones { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .ar-hits { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .ar-hit { gap: 6px; }
 .al-tap { cursor: pointer; border-radius: 8px; } .al-tap:hover { background: var(--surface-3, rgba(127,127,127,.08)); } .al-tap:focus-visible { outline: 2px solid var(--accent); }
-@container (max-width: 640px) {
+@container (max-width: 760px) {   /* the five setting columns need about 580 px: below 760 the name got under 180 px (an iPad in landscape squeezed it to 3-5 lines) */
   .ar-head { display: none; }
   .ar-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "n n n" "a p m" "s r r"; row-gap: 10px; padding: 12px; }
   .ar-row > :nth-child(1) { grid-area: n; } .ar-row > :nth-child(2) { grid-area: a; } .ar-row > :nth-child(3) { grid-area: p; }

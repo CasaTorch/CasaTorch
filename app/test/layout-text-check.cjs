@@ -19,7 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const L = require('../../tools/test-e2e-lib.cjs');
 
-const SIZES = (process.env.LAYOUT_SIZES || '1440x900,1024x768,768x1024,390x844').split(',').map((s) => s.split('x').map(Number));
+const SIZES = (process.env.LAYOUT_SIZES || '1440x900,1180x820,1024x768,820x1180,768x1024,390x844').split(',').map((s) => s.split('x').map(Number));
 const THEMES = (process.env.LAYOUT_THEMES || 'dark,light').split(',');
 const ONLY = (process.env.LAYOUT_ONLY || '').split(',').filter(Boolean);
 const SHOTS = process.env.LAYOUT_SHOTS !== '0';
