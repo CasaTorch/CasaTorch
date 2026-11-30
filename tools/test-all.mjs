@@ -30,6 +30,7 @@ const STEPS = [
   ['e2e-noha', ROOT, ['tools/test-setup-noha.cjs'], true],
   ['secrets', ROOT, ['tools/test-secrets.mjs'], true],   // passwords and keys entered in setup, sign-in and Settings: searched for in every file, log, API answer, the support file, browser storage and what was sent (about 15 s)
   ['camlive', APP, ['test/camlive-browser.cjs'], true],   // live camera video plays: MSE, HLS and MJPEG against a stand-in Frigate (needs ffmpeg)
+  ['camsoak', APP, ['test/camera-soak.cjs'], true, 1_200_000],   // the Cameras tab left open 3 simulated hours on a fake clock (stalls, silence, decoder errors, a sleep), then an iPad Pro 11: every tile back on live video, buffers capped, nothing leaks (about 10 min)
   ['3d-compat', APP, ['test/floorplan-compat-browser.cjs'], true],   // the 3D home on older browsers (about 1 min on a software GPU)
   ['3d-perf', APP, ['test/floorplan-perf-budget.cjs'], true],       // the 3D home's draw-call/triangle budget (1-3 min)
   ['remote-sim', ROOT, ['tools/test-remote-sim.mjs'], true],   // over a slow (150 ms), flaky link: never a blank page, tab switches within 1 s from the last answers, reconnects (about 30 s)
