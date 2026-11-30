@@ -12,7 +12,16 @@
 const HOLDS_FILE = path.join(DATA_DIR, 'device-holds.json');
 const HOLDS_MAX = 200;
 let holds = [];
-try { const j = JSON.parse(fs.readFileSync(HOLDS_FILE, 'utf8')); if (Array.isArray(j?.holds)) holds = j.holds.filter((h) => h && typeof h.key === 'string').slice(0, HOLDS_MAX); } catch { /* none yet */ }
+/** device-holds.json as read from disk, every field checked: a damaged hold is dropped (one with an unreadable end date
+    used to never end), never trusted. Pure. */
+function holdsClean(list) {
+  const iso = (v) => typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v));
+  return (Array.isArray(list) ? list : []).filter((h) => h && typeof h.key === 'string' && h.key.length <= 200 && (h.until == null || iso(h.until)))
+    .map((h) => ({ key: h.key, kind: ['camera', 'device', 'netgear'].includes(h.kind) ? h.kind : 'device', name: String(typeof h.name === 'string' && h.name ? h.name : h.key).slice(0, 80),
+      at: iso(h.at) ? h.at : new Date().toISOString(), until: h.until || null, by: typeof h.by === 'string' ? h.by.slice(0, 40) : null, sawDown: h.sawDown === true }))
+    .slice(0, HOLDS_MAX);
+}
+try { holds = holdsClean(JSON.parse(fs.readFileSync(HOLDS_FILE, 'utf8'))?.holds); } catch { /* none yet */ }
 const holdsSave = () => { try { fs.mkdirSync(DATA_DIR, { recursive: true }); writeFileSafe(HOLDS_FILE, JSON.stringify({ holds }), 0o600); } catch (e) { console.warn('holds: could not save', e.message); } };
 
 /* ---- the rules (pure; test/holds-unit.mjs) ---- */
@@ -131,4 +140,4 @@ app.post('/api/holds/release', requireRole('admin'), express.json({ limit: '1kb'
   if (typeof liveNudge === 'function') liveNudge();
   res.json({ ok: true, holds: holdsView() });
 });
-if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchHolds = { holdKeyOf, holdResolve, holdMake, holdCheck, holdQuiets, holdSafetyDevice, holdsMark, holdsTick, holdsView, get list() { return holds; }, set list(v) { holds = v; } };
+if (process.env.CASATORCH_TEST === '1') globalThis.__casatorchHolds = { holdsClean, holdKeyOf, holdResolve, holdMake, holdCheck, holdQuiets, holdSafetyDevice, holdsMark, holdsTick, holdsView, get list() { return holds; }, set list(v) { holds = v; } };

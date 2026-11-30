@@ -98,4 +98,9 @@ export default async function holdsTests(t) {
     for (const m of c.matchAll(/\bT\('((?:[^'\\]|\\.)*)'/g)) texts.add(m[1].replace(/\\'/g, "'"));
     for (const x of texts) { const r = rows.get(x); assert.ok(r, `not in i18n-strings.tsv: ${x}`); assert.equal(r.length, 14, x); assert.ok(r.every(Boolean), x); }
   });
+  t('holds: a damaged device-holds.json is checked - a hold with an unreadable end date is dropped (it used to never end)', () => {
+    const x = D.holdsClean([{ key: 'ha:light.a', until: 'never', name: 'A' }, { key: 'ha:light.b', name: { x: 1 }, kind: 'weird', until: null, sawDown: 'yes' }, null, { key: 5 }]);
+    assert.equal(x.length, 1); assert.equal(x[0].key, 'ha:light.b'); assert.equal(x[0].name, 'ha:light.b'); assert.equal(x[0].kind, 'device'); assert.equal(x[0].sawDown, false);
+    assert.deepEqual(D.holdsClean('junk'), []);
+  });
 }
