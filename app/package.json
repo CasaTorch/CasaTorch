@@ -28,7 +28,7 @@
     "express": "^4.21.2",
     "multicast-dns": "7.2.5",
     "qrcode": "1.5.4",
-    "ring-client-api": "^14.3.0",
+    "ring-client-api": "^15.0.1",
     "three": "0.187.0",
     "web-push": "3.6.7"
   },
